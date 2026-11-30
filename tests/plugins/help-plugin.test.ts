@@ -61,7 +61,7 @@ describe('Help Plugin', () => {
     let received = false;
     // Register test listener BEFORE installing the plugin
     // so our listener runs before the plugin calls process.exit()
-    kernel.on('command:before', async (...args: unknown[]) => {
+    kernel.on('command:before', async (..._args: unknown[]) => {
       received = true;
     });
 

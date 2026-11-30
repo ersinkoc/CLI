@@ -1,4 +1,4 @@
-import type { CLIPlugin, CLIKernel, CommandBeforeEvent } from '../../types.js';
+import type { CLI, CLIPlugin, CLIKernel, CommandBeforeEvent } from '../../types.js';
 import { colors } from '../../utils/ansi.js';
 import { VersionRequestedExit } from '../../errors/cli-error.js';
 
@@ -32,6 +32,14 @@ export function versionPlugin(options: VersionPluginOptions = {}): CLIPlugin {
     name: 'version',
     version: '1.0.0',
 
+    onInit(context: unknown) {
+      // Make `--version` a known boolean option so it parses as a flag
+      const app = (context as { app?: CLI }).app;
+      if (!app) return;
+      if (app.options.some((o) => o.name === 'version')) return;
+      app.options.push({ name: 'version', type: 'boolean', description: 'Show version number' });
+    },
+
     install(kernel: CLIKernel) {
       // Listen for version event
       kernel.on('version', async (...args: unknown[]) => {
@@ -45,7 +53,13 @@ export function versionPlugin(options: VersionPluginOptions = {}): CLIPlugin {
       kernel.on('command:before', async (...args: unknown[]) => {
         const { context } = args[0] as CommandBeforeEvent;
         if (context.options?.version === true || context.options?.V === true) {
-          await kernel.emit('version', { version: context.app.version });
+          // `app.version` is the CLI's getter/setter method; plain objects may carry a string
+          const appVersion = context.app.version as unknown;
+          const version =
+            typeof appVersion === 'function'
+              ? (appVersion as () => string).call(context.app)
+              : String(appVersion);
+          await kernel.emit('version', { version });
           // Throw instead of process.exit to allow library users to handle gracefully
           throw new VersionRequestedExit();
         }

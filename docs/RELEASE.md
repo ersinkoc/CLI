@@ -4,6 +4,12 @@ This checklist applies to every release of `@oxog/cli`. It keeps the published t
 
 ## Release record
 
+### 3.2.0 — 2026-11-30
+
+- [x] Root package, website, and MCP server manifests are versioned `3.2.0`; root and website lockfile roots match.
+- [x] `CHANGELOG.md` documents the 3.2.0 fixes and the 2.x → 3.x migration notes (3.0.0 and 3.1.0 were never published).
+- [x] `npm run prepublishOnly` (lint, typecheck incl. tests, coverage, build, packed-archive check) passes.
+
 ### 3.1.0 — 2026-08-17
 
 - [x] Root package, website, and MCP server manifests are versioned `3.1.0`; root and website lockfile roots match.
@@ -15,7 +21,7 @@ This checklist applies to every release of `@oxog/cli`. It keeps the published t
 
 - [ ] Review `CHANGELOG.md` and move the relevant **Unreleased** entries to the target version with its release date.
 - [ ] Confirm `package.json` has the intended version and that `dependencies` remains empty with no `peerDependencies`.
-- [ ] Confirm the `NPM_TOKEN` GitHub Actions secret is a valid npm automation token for the `@oxog` scope and has publish access to `@oxog/cli`.
+- [ ] Confirm npm Trusted Publishing is configured for `@oxog/cli` (GitHub Actions · ersinkoc · CLI · publish.yml); the publish workflow uses OIDC, not an `NPM_TOKEN` secret.
 - [ ] Confirm `README.md`, package exports, and changelog notes describe the same public API.
 
 ## Verify
@@ -30,7 +36,7 @@ npm run prepublishOnly
 npm pack --dry-run --json
 ```
 
-`prepublishOnly` is the required release gate: it builds ESM, CJS, and DTS outputs and runs the coverage suite. The coverage thresholds in `vitest.config.ts` must remain at or above 95% for lines, functions, branches, and statements.
+`prepublishOnly` is the required release gate: it runs `npm run check` (lint, typecheck of sources and tests, coverage suite), builds ESM, CJS, and DTS outputs, and runs `npm run test:package`. The coverage thresholds in `vitest.config.ts` must remain at or above 95% for lines, functions, branches, and statements.
 
 Inspect the `npm pack --dry-run --json` file list. It must contain only:
 
@@ -41,17 +47,16 @@ It must not contain source files, tests, documentation, website assets, coverage
 
 ## Consumer smoke test
 
-Create an isolated temporary project outside the package directory, install the generated tarball, and verify these public specifiers in both ESM and CommonJS:
+`npm run test:package` (`scripts/check-package.mjs`, also part of `prepublishOnly` and CI) automates this: it installs the packed tarball into a temporary project, imports these public specifiers in both ESM and CommonJS, and runs the smoke tests in `tests/package/`:
 
 - `@oxog/cli`
 - `@oxog/cli/plugins`
 - `@oxog/cli/config`
 - `@oxog/cli/decorator`
 
-Run a strict TypeScript consumer check using `module` and `moduleResolution` set to `NodeNext` with `skipLibCheck: false`. Remove the temporary tarball and consumer project after the check.
+It then runs a strict TypeScript consumer check with `module` and `moduleResolution` set to `NodeNext` (`skipLibCheck` off) and removes the temporary project.
 
 ## Publish
 
-- [ ] Run `npm publish --dry-run` when the environment permits the npm publish subcommand.
-- [ ] Publish with the intended npm access and tag only after all prior checks pass.
+- [ ] Run the **Publish to npm** workflow (`workflow_dispatch`) with the version from `package.json`; it re-runs `prepublishOnly` and publishes the verified archive with provenance.
 - [ ] Verify the published package from a clean consumer project and then tag/push the release commit according to the repository release policy.

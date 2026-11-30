@@ -36,15 +36,21 @@ describe('EventBus', () => {
 
   it('should support multiple listeners', async () => {
     let count = 0;
-    bus.on('test', () => count++);
-    bus.on('test', () => count++);
+    bus.on('test', () => {
+      count++;
+    });
+    bus.on('test', () => {
+      count++;
+    });
     await bus.emit('test', null);
     expect(count).toBe(2);
   });
 
   it('should return unsubscribe function', async () => {
     let count = 0;
-    const unsubscribe = bus.on('test', () => count++);
+    const unsubscribe = bus.on('test', () => {
+      count++;
+    });
     await bus.emit('test', null);
     unsubscribe();
     await bus.emit('test', null);
@@ -54,8 +60,12 @@ describe('EventBus', () => {
   it('should remove specific listener', async () => {
     let count1 = 0;
     let count2 = 0;
-    const handler1 = () => count1++;
-    const handler2 = () => count2++;
+    const handler1 = () => {
+      count1++;
+    };
+    const handler2 = () => {
+      count2++;
+    };
     bus.on('test', handler1);
     bus.on('test', handler2);
     bus.off('test', handler1);
@@ -66,8 +76,12 @@ describe('EventBus', () => {
 
   it('should remove all listeners', async () => {
     let count = 0;
-    bus.on('test', () => count++);
-    bus.on('test', () => count++);
+    bus.on('test', () => {
+      count++;
+    });
+    bus.on('test', () => {
+      count++;
+    });
     bus.removeAllListeners();
     await bus.emit('test', null);
     expect(count).toBe(0);
@@ -75,7 +89,7 @@ describe('EventBus', () => {
 
   it('should handle async handlers', async () => {
     let result = '';
-    bus.on('test', async (...args: unknown[]) => {
+    bus.on('test', async (..._args: unknown[]) => {
       await new Promise((resolve) => setTimeout(resolve, 10));
       result = 'done';
     });
@@ -89,7 +103,9 @@ describe('EventBus', () => {
 
   it('should support once-style listeners', async () => {
     let count = 0;
-    const unsubscribe = bus.on('test', () => count++);
+    const unsubscribe = bus.on('test', () => {
+      count++;
+    });
     await bus.emit('test', null);
     unsubscribe();
     await bus.emit('test', null);
@@ -118,7 +134,9 @@ describe('EventBus', () => {
 
   it('should handle once listeners correctly', async () => {
     let count = 0;
-    bus.once('test', () => count++);
+    bus.once('test', () => {
+      count++;
+    });
     await bus.emit('test', null);
     await bus.emit('test', null);
     expect(count).toBe(1);
@@ -132,7 +150,9 @@ describe('EventBus', () => {
 
   it('should remove once listeners with unsubscribe', async () => {
     let count = 0;
-    const unsubscribe = bus.once('test', () => count++);
+    const unsubscribe = bus.once('test', () => {
+      count++;
+    });
     unsubscribe();
     await bus.emit('test', null);
     expect(count).toBe(0);

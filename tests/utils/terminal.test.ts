@@ -25,7 +25,7 @@ import {
 } from '../../src/utils/terminal.js';
 
 describe('Terminal Utilities', () => {
-  let writeSpy: ReturnType<typeof vi.spyOn>;
+  let writeSpy: { mockRestore(): void; mock: { calls: unknown[][] } };
   let originalEnv: NodeJS.ProcessEnv;
 
   beforeEach(() => {

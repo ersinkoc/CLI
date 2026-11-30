@@ -11,6 +11,7 @@ import { dirname, join } from 'path';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 const examplesDir = join(__dirname, '../../examples');
+const tsxCli = join(__dirname, '../../node_modules/tsx/dist/cli.mjs');
 
 // Helper function to run an example file
 async function runExample(
@@ -22,12 +23,12 @@ async function runExample(
   stderr: string;
 }> {
   return new Promise((resolve) => {
-    // Use tsx to run TypeScript files directly
-    const proc = spawn('npx', ['tsx', examplePath, ...args], {
+    // Run the TypeScript example with the locally installed tsx. examples/tsconfig.json
+    // maps '@oxog/cli' to the sources, so no build (and no network) is needed.
+    const proc = spawn(process.execPath, [tsxCli, examplePath, ...args], {
       cwd: examplesDir,
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, NODE_ENV: 'test' },
-      shell: true,
     });
 
     let stdout = '';

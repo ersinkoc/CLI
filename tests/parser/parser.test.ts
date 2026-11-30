@@ -285,7 +285,7 @@ describe('Option Parser', () => {
 
   it('should validate option values', () => {
     const defs: OptionDef[] = [
-      { name: 'port', type: 'number', validate: (v) => v > 0 && v < 65536 },
+      { name: 'port', type: 'number', validate: (v) => (v as number) > 0 && (v as number) < 65536 },
     ];
     const tokens = tokenize(['--port', '70000']);
     const result = parseOptions(tokens, defs);
@@ -488,7 +488,11 @@ describe('Option Parser', () => {
 
   it('should handle custom validation failure', () => {
     const defs: OptionDef[] = [
-      { name: 'port', type: 'number', validate: (v) => (v > 0 ? true : 'Port must be positive') },
+      {
+        name: 'port',
+        type: 'number',
+        validate: (v) => ((v as number) > 0 ? true : 'Port must be positive'),
+      },
     ];
     const tokens = tokenize(['--port', '-1']);
     const result = parseOptions(tokens, defs);
@@ -502,7 +506,7 @@ describe('Option Parser', () => {
     // The implementation handles this through the negatable check at lines 92-102
     const defs: OptionDef[] = [{ name: 'color', type: 'boolean', negatable: true }];
     // Need to manually register the no- form for this to work in current impl
-    const extendedDefs = [...defs, { name: 'no-color', type: 'boolean' }];
+    const extendedDefs: OptionDef[] = [...defs, { name: 'no-color', type: 'boolean' }];
     const tokens = tokenize(['--no-color']);
     const result = parseOptions(tokens, extendedDefs);
     // With the extended defs, --no-color is recognized as a separate option
@@ -783,14 +787,12 @@ describe('parse', () => {
   it('should parse options before arguments', () => {
     const argDefs: ArgumentDef[] = [{ name: 'input', required: true }];
     const optDefs: OptionDef[] = [{ name: 'port', alias: 'p', type: 'number' }];
-    // Note: standalone '3000' is tokenized as an 'argument', not a 'value'
-    // The options parser expects value tokens, so '3000' won't be consumed
+    // '3000' is consumed as the value of --port and is not a positional argument
     const result = parse(['--port', '3000', 'file.txt'], argDefs, optDefs);
 
-    // --port without a value token won't set port, and '3000', 'file.txt' are arguments
-    // Since input only takes one arg, file.txt is in remaining
-    expect(result.args.input).toBe('3000');
-    expect(result.remaining).toEqual(['file.txt']);
+    expect(result.options.port).toBe(3000);
+    expect(result.args.input).toBe('file.txt');
+    expect(result.remaining).toEqual([]);
   });
 
   it('should handle mixed arguments and options', () => {
@@ -1002,8 +1004,9 @@ describe('parse', () => {
     const defs: OptionDef[] = [{ name: 'color', type: 'boolean', negatable: true }];
     const tokens = tokenize(['--no-color']);
     const result = parseOptions(tokens, defs);
-    // The no-color option is registered separately, so we check for its presence
-    expect(result.values).toBeDefined();
+    // --no-color negates the option; the raw flag is still reported for compatibility
+    expect(result.values.color).toBe(false);
+    expect(result.values['no-color']).toBe(true);
     expect(result.errors).toHaveLength(0);
   });
 
@@ -1049,13 +1052,13 @@ describe('parse', () => {
     expect(result.errors).toHaveLength(0);
   });
 
-  it('should skip processed negatable option when both forms are passed', () => {
+  it('should let the last of --color / --no-color win', () => {
     // When both --color and --no-color are passed, the second should be skipped
     const defs: OptionDef[] = [{ name: 'color', type: 'boolean', negatable: true }];
     const tokens = tokenize(['--color', '--no-color']);
     const result = parseOptions(tokens, defs);
-    // First --color sets it to true, --no-color should be skipped via processed check
-    expect(result.values.color).toBe(true);
+    // The last occurrence wins: --no-color turns colour off again
+    expect(result.values.color).toBe(false);
   });
 });
 

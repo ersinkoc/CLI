@@ -29,6 +29,21 @@ export interface ConfigResult {
 }
 
 /**
+ * Keys that would reach Object.prototype when used as property names.
+ * Config sources (files in the working directory, environment variables)
+ * are not trusted, so these keys are dropped everywhere.
+ */
+const UNSAFE_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+function isSafeKey(key: string): boolean {
+  return !UNSAFE_KEYS.has(key);
+}
+
+function hasOwn(obj: object, key: string): boolean {
+  return Object.prototype.hasOwnProperty.call(obj, key);
+}
+
+/**
  * Simple JSON parser
  */
 function parseJSON(content: string): Record<string, unknown> {
@@ -64,7 +79,9 @@ function parseEnv(content: string): Record<string, unknown> {
     // Handle escape sequences
     value = value.replace(/\\n/g, '\n').replace(/\\r/g, '\r').replace(/\\t/g, '\t');
 
-    result[key] = value;
+    if (isSafeKey(key)) {
+      result[key] = value;
+    }
   }
 
   return result;
@@ -102,10 +119,14 @@ function parseYAML(content: string): Record<string, unknown> {
     let value = trimmed.slice(colonIndex + 1).trim();
 
     if (!value) {
-      // Nested object
+      // Nested object (an unsafe key gets a detached object so its children are dropped)
       const newObj: Record<string, unknown> = {};
-      parent[key] = newObj;
+      if (isSafeKey(key)) {
+        parent[key] = newObj;
+      }
       stack.push({ indent, obj: newObj });
+    } else if (!isSafeKey(key)) {
+      continue;
     } else {
       // Remove quotes
       if (
@@ -159,7 +180,12 @@ function parseTOML(content: string): Record<string, unknown> {
       let obj = result;
 
       for (const part of parts) {
-        if (!(part in obj)) {
+        if (!isSafeKey(part)) {
+          // Detached object: keys under an unsafe section are discarded
+          obj = {};
+          continue;
+        }
+        if (!hasOwn(obj, part) || typeof obj[part] !== 'object' || obj[part] === null) {
           obj[part] = {};
         }
         obj = obj[part] as Record<string, unknown>;
@@ -175,6 +201,7 @@ function parseTOML(content: string): Record<string, unknown> {
 
     const key = trimmed.slice(0, eqIndex).trim();
     let value = trimmed.slice(eqIndex + 1).trim();
+    if (!isSafeKey(key)) continue;
 
     // Parse value
     if (
@@ -223,9 +250,10 @@ function deepMerge(
   ...sources: Array<Record<string, unknown>>
 ): Record<string, unknown> {
   for (const source of sources) {
-    for (const key in source) {
+    for (const key of Object.keys(source)) {
+      if (!isSafeKey(key)) continue;
       const sourceValue = source[key];
-      const targetValue = target[key];
+      const targetValue = hasOwn(target, key) ? target[key] : undefined;
 
       if (
         sourceValue &&
@@ -315,7 +343,8 @@ export class ConfigLoader {
             fileConfig = parseTOML(content);
           } else if (ext === '.js') {
             // Dynamic import for JS config
-            const module = await import(filePath);
+            const { pathToFileURL } = await import('url');
+            const module = await import(pathToFileURL(filePath).href);
             fileConfig = module.default || module;
           } else if (fileName === '.env') {
             fileConfig = parseEnv(content);
@@ -363,9 +392,10 @@ export class ConfigLoader {
 
       // Set nested key
       const parts = configKey.split('.');
+      if (!parts.every(isSafeKey)) continue;
       let obj = envConfig;
       for (let i = 0; i < parts.length - 1; i++) {
-        if (!(parts[i] in obj)) {
+        if (!hasOwn(obj, parts[i]) || typeof obj[parts[i]] !== 'object' || obj[parts[i]] === null) {
           obj[parts[i]] = {};
         }
         obj = obj[parts[i]] as Record<string, unknown>;
@@ -392,6 +422,9 @@ export class ConfigLoader {
 
     for (const part of parts) {
       if (value === null || value === undefined || typeof value !== 'object') {
+        return defaultValue as T;
+      }
+      if (!hasOwn(value, part)) {
         return defaultValue as T;
       }
       value = (value as Record<string, unknown>)[part];

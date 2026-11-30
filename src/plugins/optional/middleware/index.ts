@@ -106,7 +106,9 @@ export function middlewarePlugin(): CLIPlugin {
  * app.command('deploy').use(auth);
  * ```
  */
-export function requireAuth(getToken: (ctx: ActionContext) => string | undefined): Middleware {
+export function requireAuth(
+  getToken: (ctx: ActionContext) => string | null | undefined
+): Middleware {
   return async (ctx, next) => {
     const token = getToken(ctx);
     if (!token) {

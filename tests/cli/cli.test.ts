@@ -246,8 +246,12 @@ describe('CLI', () => {
     const app = cli({ name: 'myapp' });
     app.command('build').action(async () => {});
 
-    // Unknown commands may not throw depending on implementation
-    await expect(app.runAsync(['unknown'])).resolves.not.toThrow();
+    // Unknown commands are reported and exit with code 1
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(app.runAsync(['unknown'])).rejects.toThrow('process.exit called');
+    expect(exitCode).toBe(1);
+    expect(errorSpy).toHaveBeenCalledWith('Command "unknown" not found');
+    errorSpy.mockRestore();
   });
 
   it('should handle CLIError from action', async () => {
@@ -393,9 +397,11 @@ describe('CLI', () => {
     const app = cli({ name: 'myapp' });
     app.command('build').action(async () => {});
 
-    // Unknown commands just run root command or ignore
-    // No error thrown for unknown command
-    await expect(app.runAsync(['unknown'])).resolves.not.toThrow();
+    // Unknown commands are reported instead of being silently ignored
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    await expect(app.runAsync(['unknown'])).rejects.toThrow('process.exit called');
+    expect(exitCode).toBe(1);
+    errorSpy.mockRestore();
   });
 
   it('should handle validation errors', async () => {
@@ -405,7 +411,7 @@ describe('CLI', () => {
     app
       .command('test')
       .argument('<port>')
-      .action(async ({ args }) => {
+      .action(async () => {
         // This should fail type validation if port is not a number
       });
 
@@ -538,10 +544,12 @@ describe('CLI', () => {
 
   it('should handle options with default values', () => {
     const app = cli({ name: 'myapp' });
-    app.option('--port [port]', 'Port number', '3000');
+    app.option('--port [port]', 'Port number', { default: '3000' });
 
     expect(app.options).toHaveLength(1);
     expect(app.options[0].name).toBe('port');
+    expect(app.options[0].type).toBe('string');
+    expect(app.options[0].default).toBe('3000');
   });
 
   it('should handle multiple options on command', async () => {
@@ -549,7 +557,7 @@ describe('CLI', () => {
     const cmd = app.command('serve');
     cmd.option('--port <number>', 'Port number');
     cmd.option('--host', 'Host address');
-    cmd.action(async ({ options }) => {
+    cmd.action(async () => {
       // Test action
     });
 

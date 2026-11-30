@@ -49,7 +49,8 @@ export function parseOptions(
   const errors: string[] = [];
   const unknown: string[] = [];
 
-  // Create lookup maps
+  // Create lookup maps. Later definitions win, so command options override
+  // global options that share a name or alias.
   const byName = new Map<string, OptionDef>();
   const byAlias = new Map<string, OptionDef>();
 
@@ -58,141 +59,162 @@ export function parseOptions(
     if (def.alias) {
       byAlias.set(def.alias, def);
     }
-    // Also register negatable form
-    if (def.negatable) {
-      byName.set(`no-${def.name}`, { ...def, name: `no-${def.name}` });
-    }
   }
 
-  // Track which options were set (to avoid processing both --no-color and --color)
-  const processed = new Set<string>();
+  // Indices of tokens consumed as option values. They must not be reported as
+  // positional arguments afterwards.
+  const consumed = new Set<number>();
 
-  let i = 0;
-  while (i < tokens.length) {
+  const isBoolean = (def: OptionDef, name: string): boolean =>
+    def.type === 'boolean' || (!def.type && name.length === 1);
+
+  const store = (def: OptionDef, value: unknown): void => {
+    if (def.type === 'array') {
+      const existing = values[def.name];
+      if (Array.isArray(existing)) {
+        existing.push(value);
+      } else {
+        values[def.name] = [value];
+      }
+    } else {
+      // Repeated scalar options: the last occurrence wins
+      values[def.name] = value;
+    }
+  };
+
+  // Read the value for a value-taking option from the token after `index`
+  const takeValue = (index: number, def: OptionDef): string | undefined => {
+    const next = tokens[index + 1];
+    if (next && (next.type === 'value' || next.type === 'argument')) {
+      consumed.add(index + 1);
+      return next.value;
+    }
+    if (def.default !== undefined) {
+      return String(def.default);
+    }
+    errors.push(`Option --${def.name} requires a value`);
+    return undefined;
+  };
+
+  const reportUnknown = (name: string, prefix: string): void => {
+    if (strict) {
+      errors.push(`Unknown option: ${prefix}${name}`);
+    }
+    unknown.push(name);
+  };
+
+  // Apply a fully named option (`--name`, `-n`, or a whole short token)
+  const applyOption = (index: number, def: OptionDef, name: string): void => {
+    if (isBoolean(def, name)) {
+      const next = tokens[index + 1];
+      if (next?.type === 'value') {
+        // `--flag=value`
+        consumed.add(index + 1);
+        const strValue = next.value.toLowerCase();
+        values[def.name] = strValue === 'true' || strValue === '1' || strValue === 'yes';
+      } else {
+        values[def.name] = true;
+      }
+      // `--no-x` declared explicitly (e.g. `.option('--no-cache')`) also negates `x`
+      if (def.name.startsWith('no-') && values[def.name] === true) {
+        values[def.name.slice(3)] = false;
+      }
+      return;
+    }
+
+    const value = takeValue(index, def);
+    if (value !== undefined) {
+      store(def, coerceOptionValue(value, def, errors));
+    }
+  };
+
+  for (let i = 0; i < tokens.length; i++) {
     const token = tokens[i];
 
-    // Skip non-option tokens
-    if (token.type !== 'option' && token.type !== 'flag') {
-      i++;
+    // Skip non-option tokens and values already consumed by an option
+    if ((token.type !== 'option' && token.type !== 'flag') || consumed.has(i)) {
       continue;
     }
 
     const name = token.value;
 
-    // Skip if already processed (e.g., both --color and --no-color)
-    if (processed.has(name)) {
-      i++;
+    if (token.type === 'flag') {
+      // Multi-character short token: `-p3000`, `-abc`, or a multi-char alias
+      const first = byName.get(name[0]) ?? byAlias.get(name[0]);
+      if (first && !isBoolean(first, name[0])) {
+        // `-p3000` / `-p=3000`: attached value
+        const attached = name.slice(1).replace(/^=/, '');
+        store(first, coerceOptionValue(attached, first, errors));
+        continue;
+      }
+
+      // A boolean option spelled with a single dash (`-verbose`, multi-char alias)
+      const whole = byName.get(name) ?? byAlias.get(name);
+      if (whole && isBoolean(whole, name)) {
+        applyOption(i, whole, name);
+        continue;
+      }
+
+      // Flag group `-abc` = `-a -b -c`; a value-taking option inside the group
+      // takes the rest of the group (`-vp3000`) or the next token (`-vp 3000`).
+      for (let c = 0; c < name.length; c++) {
+        const ch = name[c];
+        const def = byName.get(ch) ?? byAlias.get(ch);
+        if (!def) {
+          reportUnknown(ch, '-');
+          continue;
+        }
+        if (isBoolean(def, ch)) {
+          values[def.name] = true;
+          continue;
+        }
+        const rest = name.slice(c + 1).replace(/^=/, '');
+        if (rest) {
+          store(def, coerceOptionValue(rest, def, errors));
+        } else {
+          const value = takeValue(i, def);
+          if (value !== undefined) {
+            store(def, coerceOptionValue(value, def, errors));
+          }
+        }
+        break;
+      }
       continue;
     }
 
-    // Check if value is attached to short flag (e.g., -p3000)
-    // This check must happen before looking up the definition
-    if (token.type === 'flag' && name.length > 1) {
-      const flagName = name[0];
-      const attachedValue = name.slice(1);
+    const def = byName.get(name) ?? byAlias.get(name);
+    if (def) {
+      applyOption(i, def, name);
+      continue;
+    }
 
-      const flagDef = byName.get(flagName) ?? byAlias.get(flagName);
-      if (flagDef && flagDef.type !== 'boolean') {
-        // This is an attached value, not a flag group
-        const value = attachedValue;
-        values[flagDef.name] = coerceOptionValue(value, flagDef, errors);
-        processed.add(flagDef.name);
-        i++;
+    // `--no-x` negates a boolean (or negatable) option `x`
+    if (name.startsWith('no-')) {
+      const base = byName.get(name.slice(3));
+      if (base && (base.negatable || base.type === 'boolean')) {
+        if (tokens[i + 1]?.type === 'value') {
+          consumed.add(i + 1);
+        }
+        values[base.name] = false;
+        // Backward compatibility: earlier versions reported `'no-x': true`
+        values[name] = true;
         continue;
       }
     }
 
-    // Find definition
-    // Note: negatable options (--no-xxx) are auto-registered at lines 62-64
-    const def = byName.get(name) ?? byAlias.get(name);
-
-    if (!def) {
-      if (strict) {
-        errors.push(`Unknown option: --${name}`);
-      }
-      unknown.push(name);
-      i++;
-      continue;
-    }
-
-    // Mark as processed (but allow array types to be used multiple times)
-    if (def.type !== 'array') {
-      processed.add(def.name);
-    }
-
-    // Handle flag group (-abc = -a -b -c)
-    if (token.type === 'flag' && name.length > 1 && def.type !== 'boolean') {
-      // Split into individual flags
-      for (const char of name) {
-        const charDef = byName.get(char) ?? byAlias.get(char);
-        if (charDef?.type === 'boolean') {
-          values[charDef.name] = true;
-        }
-      }
-      i++;
-      continue;
-    }
-
-    // Handle boolean option
-    if (def.type === 'boolean' || (!def.type && name.length === 1)) {
-      // Check if next token is a value
-      const nextToken = tokens[i + 1];
-      if (nextToken?.type === 'value') {
-        // Explicit value: --flag true
-        const strValue = nextToken.value.toLowerCase();
-        values[def.name] = strValue === 'true' || strValue === '1' || strValue === 'yes';
-        i += 2;
-      } else {
-        // Flag presence means true
-        values[def.name] = true;
-        i++;
-      }
-      continue;
-    }
-
-    // Get value from next token or from attached value
-    let value: string;
-
-    // Check next token for value
-    const nextToken = tokens[i + 1];
-    if (nextToken && (nextToken.type === 'value' || nextToken.type === 'argument')) {
-      value = nextToken.value;
-      i += 2;
-    } else if (def.default !== undefined) {
-      value = String(def.default);
-      i++;
-    } else {
-      errors.push(`Option --${def.name} requires a value`);
-      i++;
-      continue;
-    }
-
-    // Apply coercion
-    const coercedValue = coerceOptionValue(value, def, errors);
-
-    // For array types, accumulate values (--tag a --tag b -> ['a', 'b'])
-    if (def.type === 'array') {
-      const existing = values[def.name];
-      if (Array.isArray(existing)) {
-        existing.push(coercedValue);
-      } else {
-        values[def.name] = [coercedValue];
-      }
-    } else {
-      values[def.name] = coercedValue;
-    }
+    reportUnknown(name, name.length === 1 ? '-' : '--');
   }
 
-  // Apply defaults for unset options
+  // Apply defaults for options not provided
   for (const def of definitions) {
-    if (def.name.startsWith('no-')) continue; // Skip negatable forms
+    if (def.name.startsWith('no-')) continue; // Negation forms carry no default
     if (!(def.name in values) && def.default !== undefined) {
       values[def.name] = def.default;
     }
   }
 
-  // Get remaining tokens (non-option tokens)
-  const remaining = tokens.filter((t) => t.type === 'argument');
+  // Remaining tokens: positional arguments that were not consumed as option values
+  const remaining = tokens.filter((t, index) => t.type === 'argument' && !consumed.has(index));
 
   return { values, remaining, errors, unknown };
 }

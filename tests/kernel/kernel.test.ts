@@ -209,7 +209,7 @@ describe('CLIKernel', () => {
 
   it('should handle async event handlers', async () => {
     let result = '';
-    kernel.on('test', async (...args: unknown[]) => {
+    kernel.on('test', async (..._args: unknown[]) => {
       await new Promise((resolve) => setTimeout(resolve, 10));
       result = 'done';
     });

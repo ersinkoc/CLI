@@ -5,12 +5,15 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { EventBus } from '../../src/events/index.js';
 import { middlewarePlugin, requireAuth } from '../../src/plugins/optional/middleware/index.js';
-import type { Command } from '../../src/types.js';
+import type { CLIKernel } from '../../src/types.js';
+
+// EventBus implements the subset of the kernel API the middleware plugin uses
+const kernelOf = (bus: EventBus): CLIKernel => bus as unknown as CLIKernel;
 
 describe('Middleware Plugin', () => {
   let bus: EventBus;
   let mockApp: any;
-  let mockCommand: Command;
+  let mockCommand: any;
   let mockContext: any;
 
   beforeEach(() => {
@@ -40,26 +43,26 @@ describe('Middleware Plugin', () => {
 
   it('should add _addGlobalMiddleware method to app on init', async () => {
     const plugin = middlewarePlugin();
-    plugin.install(bus);
-    await plugin.onInit(mockContext);
+    plugin.install(kernelOf(bus));
+    await plugin.onInit!(mockContext);
     expect(mockApp._addGlobalMiddleware).toBeInstanceOf(Function);
   });
 
   it('should set _middlewarePluginActive flag on init', async () => {
     const plugin = middlewarePlugin();
-    plugin.install(bus);
-    await plugin.onInit(mockContext);
+    plugin.install(kernelOf(bus));
+    await plugin.onInit!(mockContext);
     expect(mockApp._middlewarePluginActive).toBe(true);
   });
 
   it('should execute global middleware before command', async () => {
     let executed = false;
     const plugin = middlewarePlugin();
-    plugin.install(bus);
+    plugin.install(kernelOf(bus));
 
     // Add global middleware
-    await plugin.onInit(mockContext);
-    mockApp._addGlobalMiddleware(async (ctx: any, next: () => Promise<void>) => {
+    await plugin.onInit!(mockContext);
+    mockApp._addGlobalMiddleware(async (ctx: any, next: () => void | Promise<void>) => {
       executed = true;
       await next();
     });
@@ -71,11 +74,11 @@ describe('Middleware Plugin', () => {
   it('should execute command-specific middleware', async () => {
     let executed = false;
     const plugin = middlewarePlugin();
-    plugin.install(bus);
+    plugin.install(kernelOf(bus));
 
     // Add command-specific middleware
     mockCommand.middleware = [
-      async (ctx: any, next: () => Promise<void>) => {
+      async (ctx: any, next: () => void | Promise<void>) => {
         executed = true;
         await next();
       },
@@ -88,17 +91,17 @@ describe('Middleware Plugin', () => {
   it('should execute global middleware before command middleware', async () => {
     const order: string[] = [];
     const plugin = middlewarePlugin();
-    plugin.install(bus);
+    plugin.install(kernelOf(bus));
 
-    await plugin.onInit(mockContext);
+    await plugin.onInit!(mockContext);
 
-    mockApp._addGlobalMiddleware(async (ctx: any, next: () => Promise<void>) => {
+    mockApp._addGlobalMiddleware(async (ctx: any, next: () => void | Promise<void>) => {
       order.push('global');
       await next();
     });
 
     mockCommand.middleware = [
-      async (ctx: any, next: () => Promise<void>) => {
+      async (ctx: any, next: () => void | Promise<void>) => {
         order.push('command');
         await next();
       },
@@ -111,16 +114,16 @@ describe('Middleware Plugin', () => {
   it('should execute multiple middleware in order', async () => {
     const order: string[] = [];
     const plugin = middlewarePlugin();
-    plugin.install(bus);
+    plugin.install(kernelOf(bus));
 
-    await plugin.onInit(mockContext);
+    await plugin.onInit!(mockContext);
 
-    mockApp._addGlobalMiddleware(async (ctx: any, next: () => Promise<void>) => {
+    mockApp._addGlobalMiddleware(async (ctx: any, next: () => void | Promise<void>) => {
       order.push('mw1');
       await next();
     });
 
-    mockApp._addGlobalMiddleware(async (ctx: any, next: () => Promise<void>) => {
+    mockApp._addGlobalMiddleware(async (ctx: any, next: () => void | Promise<void>) => {
       order.push('mw2');
       await next();
     });
@@ -132,17 +135,17 @@ describe('Middleware Plugin', () => {
   it('should support middleware that does not call next', async () => {
     let executed = false;
     const plugin = middlewarePlugin();
-    plugin.install(bus);
+    plugin.install(kernelOf(bus));
 
-    await plugin.onInit(mockContext);
+    await plugin.onInit!(mockContext);
 
-    mockApp._addGlobalMiddleware(async (ctx: any, next: () => Promise<void>) => {
+    mockApp._addGlobalMiddleware(async (_ctx: any, _next: () => void | Promise<void>) => {
       executed = true;
       // Don't call next()
     });
 
     mockCommand.middleware = [
-      async (ctx: any, next: () => Promise<void>) => {
+      async (_ctx: any, _next: () => void | Promise<void>) => {
         // This should not execute
         executed = false;
       },
@@ -154,11 +157,11 @@ describe('Middleware Plugin', () => {
 
   it('should handle middleware errors gracefully', async () => {
     const plugin = middlewarePlugin();
-    plugin.install(bus);
+    plugin.install(kernelOf(bus));
 
-    await plugin.onInit(mockContext);
+    await plugin.onInit!(mockContext);
 
-    mockApp._addGlobalMiddleware(async (ctx: any, next: () => Promise<void>) => {
+    mockApp._addGlobalMiddleware(async (_ctx: any, _next: () => void | Promise<void>) => {
       throw new Error('Middleware error');
     });
 
@@ -167,14 +170,14 @@ describe('Middleware Plugin', () => {
 
   it('should handle command without middleware', async () => {
     const plugin = middlewarePlugin();
-    plugin.install(bus);
+    plugin.install(kernelOf(bus));
     mockCommand.middleware = undefined;
     await expect(bus.emit('command:before', mockContext)).resolves.not.toThrow();
   });
 
   it('should handle empty middleware array', async () => {
     const plugin = middlewarePlugin();
-    plugin.install(bus);
+    plugin.install(kernelOf(bus));
     mockCommand.middleware = [];
     await expect(bus.emit('command:before', mockContext)).resolves.not.toThrow();
   });
@@ -182,11 +185,11 @@ describe('Middleware Plugin', () => {
   it('should handle command with only global middleware', async () => {
     let executed = false;
     const plugin = middlewarePlugin();
-    plugin.install(bus);
+    plugin.install(kernelOf(bus));
 
-    await plugin.onInit(mockContext);
+    await plugin.onInit!(mockContext);
 
-    mockApp._addGlobalMiddleware(async (ctx: any, next: () => Promise<void>) => {
+    mockApp._addGlobalMiddleware(async (ctx: any, next: () => void | Promise<void>) => {
       executed = true;
       await next();
     });
@@ -200,12 +203,12 @@ describe('Middleware Plugin', () => {
   it('should handle command with only command middleware', async () => {
     let executed = false;
     const plugin = middlewarePlugin();
-    plugin.install(bus);
+    plugin.install(kernelOf(bus));
 
-    await plugin.onInit(mockContext);
+    await plugin.onInit!(mockContext);
 
     mockCommand.middleware = [
-      async (ctx: any, next: () => Promise<void>) => {
+      async (ctx: any, next: () => void | Promise<void>) => {
         executed = true;
         await next();
       },

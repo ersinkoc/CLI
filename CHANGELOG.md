@@ -7,6 +7,82 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.0] - 2026-11-30
+
+3.x has not been published to npm before this release; the latest published
+version is 2.0.2. Read the **Migrating from 2.x** notes under 3.0.0 when upgrading.
+
+### Fixed
+
+- **Option values leaked into positional arguments**: `build --out dist file.txt`
+  bound `file` to `"dist"`, because space-separated option values were also
+  passed to the argument parser. Consumed values are now excluded, also from
+  `parse().remaining`.
+- **Repeated options**: `--port 1 --port 2` kept the first value and leaked `2`
+  into the arguments, while `-p 1 -p 2` kept the last. Every repeated scalar
+  option now uses the last value (array options still accumulate).
+- **`--no-<flag>` negation** now sets the option to `false`, as documented:
+  for options with `negatable: true`, for any `boolean` option, and for options
+  declared as `.option('--no-cache')` (which sets `cache: false`). The raw
+  `'no-<flag>': true` key is still reported for backward compatibility.
+  When both `--color` and `--no-color` are given, the last one wins.
+- **Grouped short flags** (`-vf`, `-vp 3000`, `-vp3000`) were reported as unknown
+  options; they now expand to the individual flags.
+- **Variadic arguments** declared as `.argument('<files...>')` or `[files...]`
+  were not variadic (only the first value was collected); `parseArgumentDef()`
+  returned the name `files...` for the same input.
+- `.option('--port [port]')` (optional value) was parsed as a boolean flag.
+- Short-only options such as `.option('-V')` were stored under an empty name;
+  they are now available as `options.V`.
+- **Routing**: a value-taking global option before the subcommand
+  (`app --config x.json build`) stopped routing, so `build` never ran.
+- **Unknown commands** were ignored silently with exit code 0; they now raise
+  `UnknownCommandError` (exit code 1) with the "Did you mean …?" suggestion.
+- **`--help` / `--version`** did nothing unless the app declared those options,
+  and `deploy --help` ran the `deploy` action. The core now prints help /
+  the version and throws `HelpRequestedExit` / `VersionRequestedExit` when the
+  app does not define these options itself. `helpPlugin()` and `versionPlugin()`
+  register `--help` (`-h` when free) and `--version`, and `--help` takes
+  priority over missing-argument errors.
+- `versionPlugin()` printed the source code of `app.version` instead of the
+  version string.
+- With `helpPlugin()` installed, running the CLI without arguments printed help twice.
+- **Duplicated modules across entry points**: each entry (`@oxog/cli`,
+  `/plugins`, `/config`, `/decorator`) bundled its own copy of the core, so
+  `HelpRequestedExit` / `VersionRequestedExit` thrown by the plugins were not
+  recognised by the CLI (`--version` printed "Unexpected error" and exited 1),
+  and `cli` from `@oxog/cli/config` produced instances that failed
+  `instanceof CLIImplementation`. The build now shares chunks between entries.
+- **Prototype pollution in `configPlugin()` / `ConfigLoader`**: a config file
+  containing `{"__proto__": {...}}`, a TOML `[__proto__]` /
+  `[constructor.prototype]` section, or an environment variable such as
+  `MYAPP_CONSTRUCTOR_PROTOTYPE_X` wrote to `Object.prototype`. These keys are
+  now ignored, and `ConfigLoader.get()` only resolves own properties.
+- `.js` config files are imported through a `file://` URL, so absolute Windows
+  paths load instead of being skipped.
+- `FORCE_COLOR=0` and `FORCE_COLOR=false` enabled colours; they now disable them
+  (`isSupported()`, `supportsColor()`).
+- README examples now compile under `strict` TypeScript.
+
+### Added
+
+- `ExitRequest`, `HelpRequestedExit` and `VersionRequestedExit` are exported from
+  the root entry, as the README's library-mode example already assumed.
+- `CLI#middleware()` and `CommandBuilder#command()` are part of the public types
+  (both already existed at runtime and were documented).
+- `"./package.json"` is exported.
+
+### Changed
+
+- `ActionHandler` may return any value (previously `void`), and `requireAuth()`
+  accepts a token getter that returns `null`.
+- Pattern (`'user:*'`) and wildcard (`'*'`) subscriptions on `Emitter` now infer
+  the `(eventName, payload)` handler parameters.
+- Release tooling: `npm run check`, `test:package` (installs the packed archive
+  and imports every entry with ESM, CommonJS and NodeNext type resolution),
+  CI on Node 18–24, manual trusted-publishing workflow; tests and lint now
+  cover `tests/`, examples run against the sources with a local `tsx`.
+
 ## [3.1.0] - 2026-08-17
 
 ### Security
@@ -23,6 +99,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Restored repository-wide Prettier conformance for source, tests, documentation, examples, and website assets.
 
 ## [3.0.0] - 2026-08-16
+
+### Migrating from 2.x
+
+3.0.0 and 3.1.0 were never published to npm; 3.2.0 is the first 3.x release.
+The exported names are the same as in 2.0.2, but these changes can break code:
+
+- **No peer dependencies.** `@oxog/emitter`, `@oxog/pigment`, `@oxog/plugin` and
+  `@oxog/types` are no longer installed or used. Types that 2.x re-exported
+  from them (`Emitter`, `createEmitter`, `EventMap`, `EmitterOptions`,
+  `Pigment`, `PigmentOptions`, `Styler`, `ColorSupport`, `OxogPlugin`,
+  `OxogKernel`, `MaybePromise`, `DeepPartial`, …) are now defined by
+  `@oxog/cli` itself. Import them from `@oxog/cli` (or `@oxog/cli/plugins` for
+  the pigment types) instead of the ecosystem packages; an `Emitter` created by
+  `@oxog/emitter` is not an `instanceof` the `@oxog/cli` `Emitter`. You can
+  remove the four packages from your dependencies if nothing else uses them.
+- **`createPigment()` is synchronous.** In `@oxog/cli/plugins` it returns a
+  `Pigment` instead of `Promise<Pigment | null>`. `await createPigment()` keeps
+  working; `createPigment().then(...)` must become a direct call. `getPigment()`
+  still returns a promise, but it never resolves to `null` and accepts options.
+- **Global options reach subcommands.** Options declared on the app
+  (`app.option(...)`) are now parsed for every command and appear in the
+  action's `options`; in 2.x they were treated as unknown options and dropped,
+  so a global value-taking option's value could become a positional argument. When a global
+  and a command option share a name or alias, the command option wins.
+- **The color plugin always provides `pigment` and `chalk`** in the action
+  context (2.x only did so when `@oxog/pigment` was installed).
 
 ### Removed
 
@@ -67,6 +169,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   to avoid a value/type name collision with the exported `CLI` decorator function
 - Repaired the ESLint config (registered `typescript-eslint` plugin and parser)
 - Raised flaky spinner example test timeouts
+
+## [2.0.2] - 2026-04-09
+
+### Changed
+
+- Removed unused internal helpers (prompt key reader, table text wrapper) and
+  unused imports. No public API changes.
 
 ## [2.0.1] - 2026-01-25
 

@@ -68,13 +68,14 @@ app
   .command('deploy')
   .describe('Deploy to production')
   .action(async ({ spinner, logger }) => {
-    const spin = spinner.start('Deploying...');
-    logger.info('Starting deployment...');
+    // Plugin-provided context fields are optional in the types: `!` asserts the plugin is installed
+    const spin = spinner!.start('Deploying...');
+    logger!.info('Starting deployment...');
 
     await deploy();
 
     spin.succeed('Deployed!');
-    logger.info('Deployment complete!');
+    logger!.info('Deployment complete!');
   });
 ```
 
@@ -142,32 +143,37 @@ const app = cli('myapp').use(colorPlugin());
 
 app.command('status').action(({ pigment, color }) => {
   // Built-in pigment chainable API (recommended)
-  console.log(pigment.red.bold('Error!'));
-  console.log(pigment.green.italic('Success!'));
-  console.log(pigment.hex('#ff6600').underline('Custom color'));
+  console.log(pigment!.red.bold('Error!'));
+  console.log(pigment!.green.italic('Success!'));
+  console.log(pigment!.hex('#ff6600').underline('Custom color'));
 
   // Legacy API (backward compatible)
-  console.log(color.red('Error'));
-  console.log(color.green('Success'));
+  console.log(color!.red('Error'));
+  console.log(color!.green('Success'));
 });
 ```
 
 ### Using the Event System
 
-The kernel uses @oxog/emitter internally for event handling:
+The kernel uses the built-in typed emitter for lifecycle events. Plugins receive
+the kernel in `install()` and can subscribe to events or emit their own:
 
 ```typescript
-import { cli } from '@oxog/cli';
+import { cli, type CLIPlugin, type CommandBeforeEvent } from '@oxog/cli';
 
-const app = cli('myapp');
+const auditPlugin: CLIPlugin = {
+  name: 'audit',
+  version: '1.0.0',
+  install(kernel) {
+    // Subscribe to events
+    kernel.on('command:before', (data) => {
+      const { command } = data as CommandBeforeEvent;
+      console.log('Running command:', command.name);
+    });
+  },
+};
 
-// Subscribe to events
-app.kernel.on('command:before', (data) => {
-  console.log('Running command:', data);
-});
-
-// Emit custom events
-await app.kernel.emit('custom:event', { foo: 'bar' });
+const app = cli('myapp').use(auditPlugin);
 ```
 
 ## 🛠️ Library Mode
@@ -181,6 +187,7 @@ const app = cli({
   name: 'myapp',
   exitOnError: false, // Don't call process.exit()
 });
+app.command('build').action(() => {});
 
 try {
   await app.runAsync(['--help']);

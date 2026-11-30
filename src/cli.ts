@@ -12,9 +12,16 @@ import type { Token } from './parser/tokenizer.js';
 import { Command } from './command/command.js';
 import { CLIKernelImpl } from './kernel.js';
 import { tokenize, TokenType } from './parser/tokenizer.js';
-import { parseArguments } from './parser/arguments.js';
+import { parseArguments, parseArgumentDef } from './parser/arguments.js';
 import { parseOptions } from './parser/options.js';
-import { CLIError, UnknownCommandError, ValidationError, ExitRequest } from './errors/cli-error.js';
+import {
+  CLIError,
+  UnknownCommandError,
+  ValidationError,
+  ExitRequest,
+  HelpRequestedExit,
+  VersionRequestedExit,
+} from './errors/cli-error.js';
 import { findBestMatch } from './utils/levenshtein.js';
 import { buildCommandInto } from './api/build.js';
 
@@ -33,6 +40,8 @@ export class CLIImplementation implements CLI {
   private _strict = false;
   private _exitOnError = true;
   private root: Command;
+  /** Sibling command names used for "Did you mean" suggestions */
+  private suggestionCandidates?: string[];
 
   /**
    * Pending middleware waiting for middleware plugin initialization.
@@ -166,6 +175,7 @@ export class CLIImplementation implements CLI {
   }
 
   private async execute(argv: string[]): Promise<void> {
+    this.suggestionCandidates = undefined;
     try {
       const tokens = tokenize(argv);
 
@@ -174,11 +184,38 @@ export class CLIImplementation implements CLI {
         return;
       }
 
-      const { command, consumedIndices } = this.findCommand(tokens);
+      const { command, consumedIndices, unmatched } = this.findCommand(tokens);
+
+      // A command group without its own action or arguments cannot accept a
+      // positional word, so it must be a mistyped subcommand.
+      if (
+        unmatched &&
+        command.commands.size > 0 &&
+        !command.action &&
+        command.arguments.length === 0
+      ) {
+        this.suggestionCandidates = [...command.commands.values()].flatMap((c) => [
+          c.name,
+          ...c.aliases,
+        ]);
+        throw new UnknownCommandError(unmatched.value);
+      }
+
       const remainingTokens = tokens.filter((_, i) => !consumedIndices.has(i));
+
+      // Built-in `--help` / `--version` when neither a plugin nor the app defines them,
+      // so these flags never fall through to (and run) a command action.
+      await this.handleBuiltinExitFlags(command, remainingTokens);
+
       const parseResult = this.parseCommandTokens(command, remainingTokens);
 
-      if (parseResult.errors.length > 0) {
+      // `--help` / `--version` handled by a plugin take priority over
+      // validation errors such as a missing required argument.
+      const exitFlagRequested =
+        (parseResult.options.help === true && this.kernel.has('help')) ||
+        (parseResult.options.version === true && this.kernel.has('version'));
+
+      if (parseResult.errors.length > 0 && !exitFlagRequested) {
         for (const error of parseResult.errors) {
           console.error(error);
         }
@@ -199,9 +236,37 @@ export class CLIImplementation implements CLI {
     }
   }
 
-  private findCommand(tokens: Token[]): { command: Command; consumedIndices: Set<number> } {
+  private async handleBuiltinExitFlags(command: Command, tokens: Token[]): Promise<void> {
+    const separator = tokens.findIndex((t) => t.type === TokenType.Separator);
+    const flags = (separator === -1 ? tokens : tokens.slice(0, separator)).filter(
+      (t) => t.type === TokenType.Option
+    );
+    const defined = (name: string): boolean =>
+      this.options.some((o) => o.name === name) || command.options.some((o) => o.name === name);
+
+    if (flags.some((t) => t.value === 'help') && !defined('help') && !this.kernel.has('help')) {
+      await this.showHelp();
+      throw new HelpRequestedExit();
+    }
+
+    if (
+      flags.some((t) => t.value === 'version') &&
+      !defined('version') &&
+      !this.kernel.has('version')
+    ) {
+      console.log(this._version);
+      throw new VersionRequestedExit();
+    }
+  }
+
+  private findCommand(tokens: Token[]): {
+    command: Command;
+    consumedIndices: Set<number>;
+    unmatched?: Token;
+  } {
     let command = this.root;
     const consumedIndices = new Set<number>();
+    let unmatched: Token | undefined;
 
     // Navigate through subcommands, skipping option tokens
     // This allows: cli --verbose build (flags before subcommands)
@@ -211,8 +276,12 @@ export class CLIImplementation implements CLI {
       // Skip option/flag tokens - they'll be processed later
       if (token.type === TokenType.Option || token.type === TokenType.Flag) {
         // Also skip the next token if it's a value for this option
+        // (`--opt=value`, or `--opt value` for a known value-taking option)
         const nextToken = tokens[i + 1];
-        if (nextToken?.type === TokenType.Value) {
+        if (
+          nextToken?.type === TokenType.Value ||
+          (nextToken?.type === TokenType.Argument && this.optionTakesValue(token, command))
+        ) {
           i++; // Skip the value token too
         }
         continue;
@@ -223,19 +292,49 @@ export class CLIImplementation implements CLI {
         break;
       }
 
-      // Only process argument tokens as potential subcommands
-      if (token.type !== TokenType.Argument) {
-        continue;
-      }
-
+      // Remaining tokens are arguments (value tokens are skipped with their option)
       const subcommand = command.getByNameOrAlias(token.value);
-      if (!subcommand) break;
+      if (!subcommand) {
+        unmatched = token;
+        break;
+      }
 
       command = subcommand;
       consumedIndices.add(i);
     }
 
-    return { command, consumedIndices };
+    return { command, consumedIndices, unmatched };
+  }
+
+  /**
+   * Whether an option token (known globally or on the current command) expects
+   * a separate value token, e.g. `--config file` or `-vc file`.
+   */
+  private optionTakesValue(token: Token, command: Command): boolean {
+    const defs = command === this.root ? this.options : [...this.options, ...command.options];
+    const lookup = (name: string): OptionDef | undefined => {
+      let found: OptionDef | undefined;
+      for (const def of defs) {
+        if (def.name === name || def.alias === name) found = def;
+      }
+      return found;
+    };
+    const takesValue = (def: OptionDef | undefined, name: string): boolean =>
+      def !== undefined && def.type !== 'boolean' && !(def.type === undefined && name.length === 1);
+
+    if (token.type === TokenType.Flag) {
+      const whole = lookup(token.value);
+      if (whole) return takesValue(whole, token.value);
+      // Flag group: only the last character can take the following token
+      for (let c = 0; c < token.value.length; c++) {
+        const ch = token.value[c];
+        const def = lookup(ch);
+        if (takesValue(def, ch)) return c === token.value.length - 1;
+      }
+      return false;
+    }
+
+    return takesValue(lookup(token.value), token.value);
   }
 
   private parseCommandTokens(
@@ -318,7 +417,7 @@ export class CLIImplementation implements CLI {
   }
 
   private suggestCommand(name: string): string | undefined {
-    const candidates = Array.from(this.commands.keys());
+    const candidates = this.suggestionCandidates ?? Array.from(this.commands.keys());
     return findBestMatch(name, candidates, 0.6);
   }
 
@@ -352,6 +451,10 @@ export class CLIImplementation implements CLI {
 
   private async showHelp(): Promise<void> {
     await this.kernel.emit('help', { app: this });
+    // A registered help plugin renders help itself; don't print it twice
+    if (this.kernel.has('help')) {
+      return;
+    }
     const lines = this.buildHelpText();
     for (const line of lines) {
       console.log(line);
@@ -386,9 +489,15 @@ export class CLIImplementation implements CLI {
         name = part.slice(2);
       } else if (part.startsWith('-')) {
         alias = part.slice(1);
-      } else if (part.startsWith('<')) {
+      } else if (part.startsWith('<') || part.startsWith('[')) {
+        // <value> is a required value, [value] an optional one
         expectsValue = true;
       }
+    }
+
+    // Short-only flags such as `-V` are addressed by their short name
+    if (!name && alias) {
+      name = alias;
     }
 
     let type: OptionDef['type'] = 'string';
@@ -427,11 +536,7 @@ class CommandBuilderImpl implements CommandBuilder {
   }
 
   argument(def: string, description?: string): this {
-    const required = def.startsWith('<');
-    const variadic = def.endsWith('...');
-    const name = def.slice(1, -1).replace('...', '');
-
-    this._command.addArgument({ name, required, variadic, description });
+    this._command.addArgument({ ...parseArgumentDef(def), description });
     return this;
   }
 

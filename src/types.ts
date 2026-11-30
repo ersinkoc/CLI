@@ -518,7 +518,7 @@ export interface ActionContext {
  *
  * @param ctx - Action context with args, options, and utilities
  */
-export type ActionHandler = (ctx: ActionContext) => MaybePromise<void>;
+export type ActionHandler = (ctx: ActionContext) => MaybePromise<unknown>;
 
 /**
  * Middleware function
@@ -726,6 +726,12 @@ export interface CLI {
   use(plugin: CLIPlugin): this;
 
   /**
+   * Add global middleware (requires `middlewarePlugin()`)
+   * @param middleware - Middleware to run before every command action
+   */
+  middleware(middleware: Middleware): this;
+
+  /**
    * Run the CLI
    * @param argv - Arguments array (defaults to process.argv.slice(2))
    */
@@ -836,6 +842,12 @@ export interface CommandBuilder {
    * @param name - Command name
    */
   addCommand(name: string): CommandBuilder;
+
+  /**
+   * Add a subcommand (alias for addCommand)
+   * @param name - Command name
+   */
+  command(name: string): CommandBuilder;
 
   /**
    * Navigate to parent command

@@ -155,11 +155,26 @@ export function parseArguments(tokens: Token[], definitions: ArgumentDef[]): Par
  * ```
  */
 export function parseArgumentDef(def: string): Omit<ArgumentDef, 'description'> {
-  const trimmed = def.trim();
+  let trimmed = def.trim();
 
-  // Check for variadic
-  const variadic = trimmed.endsWith('...');
-  const name = variadic ? trimmed.slice(1, -4) : trimmed.slice(1, -1);
+  // Variadic marker outside the brackets: <files>... / [files]...
+  let variadic = false;
+  if (trimmed.endsWith('...') && /[>\]]\.\.\.$/.test(trimmed)) {
+    variadic = true;
+    trimmed = trimmed.slice(0, -3);
+  }
+
+  // Strip the surrounding <...> / [...] brackets (a bare name is accepted as-is)
+  const bracketed =
+    (trimmed.startsWith('<') && trimmed.endsWith('>')) ||
+    (trimmed.startsWith('[') && trimmed.endsWith(']'));
+  let name = bracketed ? trimmed.slice(1, -1).trim() : trimmed;
+
+  // Variadic marker inside the brackets: <files...> / [files...]
+  if (name.endsWith('...')) {
+    variadic = true;
+    name = name.slice(0, -3);
+  }
 
   // Check if required
   const required = trimmed.startsWith('<');

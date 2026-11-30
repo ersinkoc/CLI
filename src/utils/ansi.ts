@@ -100,9 +100,10 @@ export function isSupported(): boolean {
     return false;
   }
 
-  // Check FORCE_COLOR
-  if (process.env.FORCE_COLOR) {
-    return true;
+  // Check FORCE_COLOR ("0" / "false" disable colour, like Node.js and chalk)
+  const force = process.env.FORCE_COLOR;
+  if (force !== undefined && force !== '') {
+    return force !== '0' && force.toLowerCase() !== 'false';
   }
 
   // Check if we're in a TTY

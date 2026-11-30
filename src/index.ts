@@ -12,6 +12,9 @@ export {
   InvalidOptionError,
   UnknownOptionError,
   ValidationError,
+  ExitRequest,
+  HelpRequestedExit,
+  VersionRequestedExit,
 } from './errors/cli-error.js';
 
 // Parser

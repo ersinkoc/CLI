@@ -364,9 +364,7 @@ describe('Spinner Plugin', () => {
     });
     await kernel.emit('command:before', { context: {} as any });
 
-    // Don't throw even if spinner wasn't started
-    // Check if stop method exists before calling
-    const hasStop = typeof spinner.stop === 'function';
+    // The spinner utilities are attached even if no spinner was started
     expect(typeof spinner.start).toBe('function');
   });
 });

@@ -113,17 +113,17 @@ export interface EmitterOptions {
  * Defines all methods available on an emitter.
  */
 export interface EmitterInstance<TEvents extends EventMap> {
-  on<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): Unsubscribe;
   on(event: '*', handler: WildcardHandler): Unsubscribe;
   on(event: `${string}:*`, handler: PatternHandler): Unsubscribe;
-  once<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): Unsubscribe;
+  on<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): Unsubscribe;
   once(event: '*', handler: WildcardHandler): Unsubscribe;
   once(event: `${string}:*`, handler: PatternHandler): Unsubscribe;
+  once<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): Unsubscribe;
   prependListener<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): Unsubscribe;
   prependOnceListener<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): Unsubscribe;
-  off<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): void;
   off(event: '*', handler: WildcardHandler): void;
   off(event: `${string}:*`, handler: PatternHandler): void;
+  off<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): void;
   offAll<K extends keyof TEvents>(event?: K): void;
   clear(): void;
   emit<K extends keyof TEvents>(event: K, payload: TEvents[K]): void;
@@ -222,9 +222,9 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
    * @param handler - Handler function
    * @returns Unsubscribe function
    */
-  on<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): Unsubscribe;
   on(event: '*', handler: WildcardHandler): Unsubscribe;
   on(event: `${string}:*`, handler: PatternHandler): Unsubscribe;
+  on<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): Unsubscribe;
   on(event: string, handler: AnyHandler): Unsubscribe {
     this.validateEvent(event);
     this.validateHandler(handler);
@@ -240,9 +240,9 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
    * @param handler - Handler function
    * @returns Unsubscribe function
    */
-  once<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): Unsubscribe;
   once(event: '*', handler: WildcardHandler): Unsubscribe;
   once(event: `${string}:*`, handler: PatternHandler): Unsubscribe;
+  once<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): Unsubscribe;
   once(event: string, handler: AnyHandler): Unsubscribe {
     this.validateEvent(event);
     this.validateHandler(handler);
@@ -286,9 +286,9 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
    * @param event - Event name
    * @param handler - Handler to remove
    */
-  off<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): void;
   off(event: '*', handler: WildcardHandler): void;
   off(event: `${string}:*`, handler: PatternHandler): void;
+  off<K extends keyof TEvents>(event: K, handler: Handler<TEvents[K]>): void;
   off(event: string, handler: AnyHandler): void {
     this.validateEvent(event);
     this.validateHandler(handler);

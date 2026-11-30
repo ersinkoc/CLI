@@ -1,0 +1,13 @@
+{
+  "//": "Lets tsx run the examples against the repository sources (no build needed).",
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "rootDir": "..",
+    "baseUrl": ".",
+    "paths": {
+      "@oxog/cli": ["../src/index.ts"],
+      "@oxog/cli/plugins": ["../src/plugins/index.ts"]
+    }
+  },
+  "include": ["./**/*.ts"]
+}

@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach, vi } from 'vitest';
-import { versionPlugin, type VersionPluginOptions } from '../../src/plugins/core/version.js';
+import { versionPlugin } from '../../src/plugins/core/version.js';
 import { CLIKernelImpl } from '../../src/kernel.js';
 
 describe('Version Plugin', () => {
