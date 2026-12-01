@@ -4,37 +4,23 @@ import { cn } from '@/lib/utils';
 import { codeExamples } from '@/lib/constants';
 
 const docsContent =
-  String.raw`# Introduction
+  `# Introduction
 
-@oxog/cli is a type-safe CLI framework for TypeScript that provides type-safe commands, beautiful output formatting, and a powerful plugin architecture. Built on the @oxog ecosystem for enhanced functionality.
+@oxog/cli is a TypeScript framework for building command-line tools. It has zero runtime dependencies: the argument parser, plugin kernel, event emitter, colors, prompts, spinners, progress bars and tables are all implemented inside the package.
 
-## Why @oxog/cli?
+## Features
 
-- **@oxog Ecosystem** - Integrates with @oxog/types, @oxog/emitter, @oxog/plugin, and @oxog/pigment
-- **Type Safety** - Full TypeScript support with end-to-end type inference
-- **Multiple API Styles** - Fluent builder, object config, or decorator-based
-- **Plugin System** - Micro-kernel architecture for extensibility
-- **Beautiful Output** - Built-in support for spinners, progress bars, tables, and colored output via @oxog/pigment
+- Zero dependencies - no runtime, peer or transitive dependencies
+- TypeScript first - ships its own type declarations for ESM and CommonJS
+- Three API styles - fluent builder, object config, or legacy TypeScript decorators
+- Plugin system - a small kernel with lifecycle events and dependency ordering
+- Built-in output helpers - color, spinner, logger, progress bar and table plugins
+- Parsing details handled - grouped short flags, \`--no-<flag>\` negation, variadic arguments, global options, "Did you mean ...?" suggestions
 
 ## Installation
 
 \`\`\`bash
 npm install @oxog/cli
-\`\`\`
-
-### Peer Dependencies (Optional)
-
-@oxog/cli works with the @oxog ecosystem packages as peer dependencies:
-
-\`\`\`bash
-npm install @oxog/types @oxog/emitter @oxog/plugin @oxog/pigment
-\`\`\`
-
-Or with yarn:
-
-\`\`\`bash
-yarn add @oxog/cli
-yarn add @oxog/types @oxog/emitter @oxog/plugin @oxog/pigment
 \`\`\`
 
 ## Basic Usage
@@ -47,16 +33,21 @@ Here's the simplest CLI you can create:
   `
 \`\`\`
 
+\`\`\`bash
+$ npx tsx cli.ts greet World
+Hello, World!
+$ npx tsx cli.ts greet --loud World
+HELLO, WORLD!
+\`\`\`
+
 ## Architecture Overview
 
-@oxog/cli is built with a micro-kernel architecture at its core:
-
-- **API Layer** - Three different API styles for defining CLIs
-- **Facade Layer** - CLI class as the main entry point
-- **Domain Layer** - Command registry, parser, router, and plugin manager
-- **Kernel Layer** - Event bus, error boundary, and config manager
-- **Plugin Layer** - Core plugins and extensibility points
-- **Utility Layer** - ANSI colors, terminal utilities, fuzzy search
+- API layer - \`cli()\` with the fluent builder or a config object, plus the decorator API in \`@oxog/cli/decorator\`
+- CLI and commands - the \`CLI\` object owns a tree of \`Command\` objects with their arguments, options, middleware and action
+- Parser - tokenizes argv, routes to the matching (sub)command and parses options and arguments
+- Kernel - registers plugins, orders them by their dependencies and emits lifecycle events
+- Plugins - core plugins (help, version, validation) and optional plugins (color, spinner, logger, middleware, prompt, progress, table, config, completion)
+- Utilities - ANSI colors, terminal helpers, Levenshtein and fuzzy matching
 
 ## Next Steps
 
@@ -65,7 +56,8 @@ Here's the simplest CLI you can create:
 - Check out [Examples](/examples)
 `;
 
-const installationContent = String.raw`# Installation
+const installationContent =
+  `# Installation
 
 @oxog/cli is available on npm and can be installed with any package manager.
 
@@ -93,35 +85,46 @@ pnpm add @oxog/cli
 bun add @oxog/cli
 \`\`\`
 
-## Peer Dependencies
+## No Peer Dependencies
 
-@oxog/cli integrates with the @oxog ecosystem. Install peer dependencies for enhanced functionality:
+@oxog/cli 3.x has no dependencies and no peer dependencies.
 
-\`\`\`bash
-npm install @oxog/types @oxog/emitter @oxog/plugin @oxog/pigment
+## Upgrading from 2.x
+
+3.2.0 is the first 3.x release on npm (the previous release was 2.0.2). The exported names are unchanged, but:
+
+- \`@oxog/types\`, \`@oxog/emitter\`, \`@oxog/plugin\` and \`@oxog/pigment\` are no longer used. Import the types they provided (\`Emitter\`, \`createEmitter\`, \`EventMap\`, \`MaybePromise\`, \`DeepPartial\`, ...) from \`@oxog/cli\`, and the pigment types from \`@oxog/cli/plugins\`. You can remove the four packages if nothing else uses them.
+- \`createPigment()\` from \`@oxog/cli/plugins\` is synchronous and returns a \`Pigment\` (\`await createPigment()\` still works).
+- Options declared on the app are now parsed for every command and appear in the action's \`options\`.
+- The color plugin always provides \`pigment\` and \`chalk\` in the action context.
+
+## Entry Points
+
+- \`@oxog/cli\` - \`cli()\`, the \`CLI\` and command types, error classes, parser, kernel, \`Emitter\` and utilities
+- \`@oxog/cli/plugins\` - all core and optional plugins, plus \`createPigment()\`
+- \`@oxog/cli/config\` - \`cli()\` for the object config API
+- \`@oxog/cli/decorator\` - \`@CLI\`, \`@Command\`, \`@Argument\`, \`@Option\` and \`CLIApplication\`
+
+Every entry point ships ESM and CommonJS builds with type declarations.
+
+\`\`\`typescript
+import { cli } from '@oxog/cli';
+import { colorPlugin, spinnerPlugin } from '@oxog/cli/plugins';
+import { CLI, Command, CLIApplication } from '@oxog/cli/decorator';
 \`\`\`
-
-- **@oxog/types** - Shared TypeScript type definitions
-- **@oxog/emitter** - Type-safe event emitter for the kernel
-- **@oxog/plugin** - Plugin system base interface
-- **@oxog/pigment** - Terminal styling library (Chalk-compatible)
 
 ## TypeScript Configuration
 
-Make sure your \`tsconfig.json\` has the following settings:
+The package works with \`strict\` mode and with the \`NodeNext\` or \`bundler\` module resolution. The decorator API uses legacy (experimental) decorators, so enable them if you use it:
 
 \`\`\`json
 {
   "compilerOptions": {
     "target": "ES2022",
-    "module": "ESNext",
-    "moduleResolution": "bundler",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
     "strict": true,
-    "esModuleInterop": true,
-    "skipLibCheck": true,
-    "forceConsistentCasingInFileNames": true,
-    "resolveJsonModule": true,
-    "allowSyntheticDefaultImports": true
+    "experimentalDecorators": true
   }
 }
 \`\`\`
@@ -129,15 +132,14 @@ Make sure your \`tsconfig.json\` has the following settings:
 ## Requirements
 
 - Node.js 18 or higher
-- TypeScript 5.0 or higher (for type safety)
 `;
 
 const quickStartContent =
-  String.raw`# Quick Start
+  `# Quick Start
 
 Let's create your first CLI with @oxog/cli.
 
-## Step 1: Create a Project
+## Step 1 Create a Project
 
 Create a new directory and initialize your project:
 
@@ -145,10 +147,12 @@ Create a new directory and initialize your project:
 mkdir my-cli
 cd my-cli
 npm init -y
+npm pkg set type=module
 npm install @oxog/cli
+npm install -D typescript tsx @types/node
 \`\`\`
 
-## Step 2: Create Your CLI
+## Step 2 Create Your CLI
 
 Create a file named \`cli.ts\`:
 
@@ -158,120 +162,122 @@ Create a file named \`cli.ts\`:
   `
 \`\`\`
 
-## Step 3: Run It
+## Step 3 Run It
 
 \`\`\`bash
-npx tsx cli.ts greet World
-# Output: Hello, World!
-
-npx tsx cli.ts greet --loud World
-# Output: HELLO, WORLD!
+$ npx tsx cli.ts greet World
+Hello, World!
+$ npx tsx cli.ts greet --loud World
+HELLO, WORLD!
+$ npx tsx cli.ts --version
+1.0.0
 \`\`\`
 
-## Step 4: Make It Executable
+Running it without arguments, or with \`--help\`, prints the generated help:
 
-### Option 1: Using tsx
+\`\`\`bash
+$ npx tsx cli.ts --help
+Usage: myapp [command] [options]
 
-Add to your \`package.json\`:
+Commands:
+  greet                Greet someone
+\`\`\`
+
+## Step 4 Make It Executable
+
+Compile to JavaScript and point \`bin\` at the output. Add a shebang as the first line of \`cli.ts\`:
+
+\`\`\`typescript
+#!/usr/bin/env node
+\`\`\`
+
+Then compile with \`tsc\` (for example with \`"outDir": "dist"\` in \`tsconfig.json\`) and add to \`package.json\`:
 
 \`\`\`json
 {
   "name": "my-cli",
   "version": "1.0.0",
+  "type": "module",
   "bin": {
-    "my-cli": "./cli.ts"
+    "my-cli": "./dist/cli.js"
   },
   "dependencies": {
-    "@oxog/cli": "latest"
-  },
-  "devDependencies": {
-    "tsx": "latest"
+    "@oxog/cli": "^3.2.0"
   }
 }
 \`\`\`
 
-Then run:
-
 \`\`\`bash
+npx tsc
 npm link
 my-cli greet World
 \`\`\`
 
-### Option 2: Compile to JavaScript
-
-Use \`tsup\` or \`tsc\` to compile your TypeScript:
-
-\`\`\`bash
-npm install -D tsup
-npx tsx cli.ts build
-\`\`\`
-
-## What's Next?
+## Next Steps
 
 - Add [subcommands](/docs/subcommands)
-- Handle [arguments and options](/docs/options)
+- Handle [arguments](/docs/arguments) and [options](/docs/options)
 - Use [middleware](/docs/middleware)
 - Create [plugins](/docs/plugins)
 `;
 
-const cliStructureContent = String.raw`# CLI Structure
+const cliStructureContent =
+  `# CLI Structure
 
-Understanding how @oxog/cli is structured will help you build better CLIs.
+Understanding how @oxog/cli processes a command line will help you build better CLIs.
 
 ## Architecture Overview
 
-@oxog/cli follows a layered architecture:
-
-\`\`\`
+\`\`\`text
 ┌─────────────────────────────────────┐
 │         API Layer                   │
 │  (Fluent | Config | Decorator)      │
 └─────────────────────────────────────┘
               ↓
 ┌─────────────────────────────────────┐
-│         Facade Layer                │
-│         CLI Class                   │
+│         CLI                         │
+│  Command tree, global options       │
 └─────────────────────────────────────┘
               ↓
 ┌─────────────────────────────────────┐
-│         Domain Layer                │
-│  Commands | Parser | Router         │
+│         Parser                      │
+│  Tokenizer | Router | Options/Args  │
 └─────────────────────────────────────┘
               ↓
 ┌─────────────────────────────────────┐
-│         Kernel Layer                │
-│  Events | Config | Plugins         │
+│         Kernel                      │
+│  Plugins | Lifecycle events         │
 └─────────────────────────────────────┘
 \`\`\`
 
 ## Component Overview
 
-### CLI (Facade)
-Main entry point that provides the fluent builder API.
+### CLI
+Created by \`cli(name)\` or \`cli(options)\`. Holds the version, description, global options, registered plugins and the top-level commands, and runs the application with \`run()\` or \`runAsync()\`.
 
 ### Command
-Represents a command with its configuration, arguments, options, and action handler.
+A node in the command tree: its arguments, options, aliases, middleware, action and nested subcommands.
 
 ### CLIKernel
-Micro-kernel that manages plugins and events.
+Registers plugins, calls their \`onInit\` hooks in dependency order and emits lifecycle events (\`command:before\`, \`command:after\`, \`help\`, \`version\`, \`error\`).
 
 ### Parser
-Parses command-line arguments according to POSIX conventions.
+Tokenizes argv (long and short options, \`--opt=value\`, grouped short flags such as \`-vf\`, the \`--\` separator) and parses option values and positional arguments.
 
 ### Router
-Routes commands to their appropriate handlers.
+Walks the command tree with the positional words of argv, skipping options and their values, so \`myapp --config x.json build\` still reaches \`build\`.
 
 ## Data Flow
 
+\`\`\`text
+argv → tokenize → route to command → parse options and arguments
+     → command:before event (plugins, middlewarePlugin chain)
+     → command middleware (when middlewarePlugin is not installed)
+     → action handler
+     → command:after event
 \`\`\`
-User Input → Parser → Router → Command → Action Handler
-                ↓
-            Middleware (before)
-                ↓
-            Action Handler
-                ↓
-            Middleware (after)
-\`\`\`
+
+Errors thrown anywhere in this flow are emitted as the \`error\` event and then reported (see [Error Handling](/docs/error-handling)).
 
 ## Next Steps
 
@@ -281,13 +287,13 @@ User Input → Parser → Router → Command → Action Handler
 `;
 
 const commandsContent =
-  String.raw`# Commands
+  `# Commands
 
 Commands are the core building blocks of your CLI. Each command represents a specific action users can perform.
 
 ## Creating Commands
 
-Use the \`.command()\` method to add commands:
+Call \`.command()\` on the app. It returns a \`CommandBuilder\` for that command, so start each new top-level command from \`app\` again:
 
 \`\`\`typescript
 ` +
@@ -299,34 +305,50 @@ Use the \`.command()\` method to add commands:
 
 Each command can have:
 
-- **description**: A brief explanation of what the command does
-- **arguments**: Input values the command accepts
-- **options**: Flags that modify command behavior
-- **action**: The function that executes when the command is run
-- **middleware**: Functions that run before/after the action
+- \`description\` - shown in the help output (\`.describe()\` and \`.description()\` are the same)
+- \`arguments\` - positional values the command accepts
+- \`options\` - flags that modify command behavior
+- \`aliases\` - alternative names
+- \`action\` - the function that runs when the command is invoked
+- \`middleware\` - functions that run before the action
 
 ## Command Aliases
 
-You can add alternative names for commands:
+\`.alias()\` accepts one or more alternative names:
 
 \`\`\`typescript
-app.command('install')
-  .alias('i')
-  .alias('add')
-  .description('Install a package')
+import { cli } from '@oxog/cli';
+
+const app = cli('pkg');
+
+app
+  .command('install')
+  .alias('i', 'add')
+  .describe('Install a package')
+  .argument('<package>', 'Package name')
   .action(({ args }) => {
     console.log(\`Installing \${args.package}\`);
   });
+
+app.run();
 \`\`\`
 
-## Default Command
+\`\`\`bash
+$ pkg install lodash
+Installing lodash
+$ pkg i lodash
+Installing lodash
+\`\`\`
 
-You can set a default command that runs when no subcommand is specified:
+## Running Without a Command
 
-\`\`\`typescript
-app.defaultCommand(({ args }) => {
-  console.log('Running default command');
-});
+There is no default command. Running the CLI without arguments prints the help. An unknown command fails with exit code 1 and a suggestion when a command name is close enough:
+
+\`\`\`bash
+$ pkg instal lodash
+Command "instal" not found
+
+Did you mean "install"?
 \`\`\`
 
 ## Next Steps
@@ -336,65 +358,101 @@ app.defaultCommand(({ args }) => {
 - Create [Subcommands](/docs/subcommands) for organization
 `;
 
-const argumentsContent = String.raw`# Arguments
+const argumentsContent =
+  `# Arguments
 
-Arguments are positional values that commands accept. They're typically required inputs like file paths or identifiers.
+Arguments are positional values that commands accept, such as file paths or identifiers. In the fluent API, \`.argument(def, description)\` takes the definition string and an optional description.
 
 ## Required Arguments
 
-Required arguments are denoted by angle brackets \`<name>\`:
+Required arguments are written with angle brackets \`<name>\`:
 
 \`\`\`typescript
-app.command('greet')
+app
+  .command('greet')
   .argument('<name>', 'Who to greet')
   .action(({ args }) => {
     console.log(\`Hello, \${args.name}!\`);
   });
 \`\`\`
 
+When a required argument is missing, the CLI prints \`Missing required argument: name\` and \`Validation failed\` and exits with code 1.
+
 ## Optional Arguments
 
-Optional arguments are denoted by square brackets \`[name]\`:
+Optional arguments use square brackets \`[name]\`. A missing optional argument is \`undefined\`:
 
 \`\`\`typescript
-app.command('greet')
+app
+  .command('greet')
   .argument('<name>', 'Who to greet')
-  .argument('[times]', 'Number of times', { default: 1 })
+  .argument('[greeting]', 'Greeting word')
   .action(({ args }) => {
-    for (let i = 0; i < args.times; i++) {
-      console.log(\`Hello, \${args.name}!\`);
-    }
+    const greeting = typeof args.greeting === 'string' ? args.greeting : 'Hello';
+    console.log(\`\${greeting}, \${args.name}!\`);
   });
 \`\`\`
 
 ## Variadic Arguments
 
-Accept multiple values with \`...\`:
+Add \`...\` to collect all remaining values into an array. Only the last argument can be variadic:
 
 \`\`\`typescript
-app.command('copy')
+import { cli } from '@oxog/cli';
+
+const app = cli('fs');
+
+app
+  .command('copy')
   .argument('<source>', 'Source file')
   .argument('<dest...>', 'Destination directories')
   .action(({ args }) => {
-    console.log(\`Copying to: \${args.dest.join(', ')}\`);
+    const dest = args.dest as string[];
+    console.log(\`Copying \${args.source} to: \${dest.join(', ')}\`);
   });
+
+app.run();
 \`\`\`
 
-## Argument Types
+\`\`\`bash
+$ fs copy a.txt out1 out2
+Copying a.txt to: out1, out2
+\`\`\`
 
-Arguments are automatically coerced to types:
+## Argument Types and Defaults
 
-- **string**: Default type
-- **number**: Automatically parsed with \`Number()\`
-- **boolean**: \`true\`/\`false\` strings
+Arguments declared with \`.argument()\` are strings. To get a number, a default value, a custom \`coerce\` or \`validate\` function, declare the argument with the [object config API](/docs/config-api), which accepts a full \`ArgumentDef\`:
 
 \`\`\`typescript
-app.command('calculate')
-  .argument('<x>', 'First number', { coerce: Number })
-  .argument('<y>', 'Second number', { coerce: Number })
-  .action(({ args }) => {
-    console.log(args.x + args.y);
-  });
+import { cli } from '@oxog/cli';
+
+const app = cli({
+  name: 'calc',
+  commands: {
+    add: {
+      description: 'Add two numbers',
+      arguments: {
+        x: { type: 'number', required: true },
+        y: { type: 'number', default: 1 },
+      },
+      action: ({ args }) => {
+        console.log(Number(args.x) + Number(args.y));
+      },
+    },
+  },
+});
+
+app.run();
+\`\`\`
+
+\`\`\`bash
+$ calc add 2 3
+5
+$ calc add 2
+3
+$ calc add two
+Argument x expects a number, got "two"
+Validation failed
 \`\`\`
 
 ## Next Steps
@@ -403,37 +461,66 @@ app.command('calculate')
 - Create [Subcommands](/docs/subcommands)
 `;
 
-const optionsContent = String.raw`# Options
+const optionsContent =
+  `# Options
 
-Options (also known as flags) modify command behavior. They can be short (\`-v\`) or long (\`--verbose\`).
+Options (also known as flags) modify command behavior. They can be short (\`-v\`) or long (\`--verbose\`). \`.option(flags, description, definition)\` is available on the app (global options) and on every command.
 
 ## Basic Options
 
+A flag without a value placeholder is a boolean. \`<value>\` makes the option take a value:
+
 \`\`\`typescript
-app.command('build')
+import { cli } from '@oxog/cli';
+
+const app = cli('tool');
+
+app
+  .command('build')
   .option('--verbose', 'Enable verbose logging')
-  .option('--output <dir>', 'Output directory')
+  .option('-o, --output <dir>', 'Output directory', { default: 'dist' })
   .action(({ options }) => {
     if (options.verbose) {
       console.log('Verbose mode enabled');
     }
     console.log(\`Output: \${options.output}\`);
   });
+
+app.run();
 \`\`\`
+
+\`\`\`bash
+$ tool build
+Output: dist
+$ tool build --verbose -o out
+Verbose mode enabled
+Output: out
+$ tool build --output=lib
+Output: lib
+\`\`\`
+
+A boolean flag that is not passed is absent from \`options\` (not \`false\`), unless you give it a \`default\`.
 
 ## Short Options
 
+Short aliases can be grouped: \`-vf\` is \`-v -f\`, and in \`-vo dist\` the value goes to the last flag.
+
 \`\`\`typescript
-app.option('-v, --verbose', 'Enable verbose logging')
-  .option('-o, --output <dir>', 'Output directory');
+app.option('-v, --verbose', 'Enable verbose logging').option('-f, --force', 'Force operation');
 \`\`\`
 
-## Option Defaults
+## Option Types
+
+Values are strings unless the option has a \`type\`. A \`<number>\` placeholder implies \`type: 'number'\`; any other placeholder needs the type set explicitly:
 
 \`\`\`typescript
-app.option('--port <number>', 'Port number', { default: 3000 })
+app
+  .option('--port <number>', 'Port number', { default: 3000 })
+  .option('--retries <n>', 'Retry count', { type: 'number', default: 3 })
   .option('--host <address>', 'Host address', { default: 'localhost' });
 \`\`\`
+
+A non-numeric value for a number option fails with \`Option --port expects a number, got "abc"\`.
 
 ## Option Choices
 
@@ -441,35 +528,60 @@ Restrict values to specific choices:
 
 \`\`\`typescript
 app.option('--format <type>', 'Output format', {
-  choices: ['json', 'yaml', 'toml']
+  choices: ['json', 'yaml', 'toml'],
 });
 \`\`\`
 
-## Boolean Options
+Passing another value fails before the action runs:
 
-Flags without values default to \`true\` when present:
-
-\`\`\`typescript
-app.option('--force', 'Force operation')
-  .option('--dry-run', 'Show what would be done');
+\`\`\`text
+Option --format must be one of: json, yaml, toml (got "xml")
+Validation failed
 \`\`\`
 
-## Option Variants
+## Validation and Coercion
 
-Accept multiple values:
+\`coerce\` converts the raw string; \`validate\` returns \`true\` or an error message:
+
+\`\`\`typescript
+app.option('--port <port>', 'Port number', {
+  coerce: (value) => Number.parseInt(value, 10),
+  validate: (value) => (typeof value === 'number' && value > 0 && value < 65536) || 'Invalid port',
+});
+\`\`\`
+
+## Repeated and Array Options
+
+A repeated scalar option keeps the last value. Options with \`...\` in the placeholder (or \`type: 'array'\`) collect every occurrence:
 
 \`\`\`typescript
 app.option('--include <dir...>', 'Directories to include');
+// tool --include src --include lib  →  options.include = ['src', 'lib']
 \`\`\`
+
+Values are not split on commas. Use \`coerce\` if you want that.
 
 ## Negatable Options
 
-Allow \`--no-*\` variants:
+Any boolean option can be turned off with \`--no-<name>\`; the last occurrence wins. You can also declare the negated form directly:
 
 \`\`\`typescript
 app.option('--color', 'Enable colors', { default: true });
-// Can be disabled with --no-color
+// tool --no-color  →  options.color = false
+
+app.option('--no-cache', 'Disable the cache');
+// tool --no-cache  →  options.cache = false
 \`\`\`
+
+For backward compatibility the raw \`'no-<name>': true\` key is reported as well.
+
+## Global Options
+
+Options declared on the app are parsed for every command and appear in the action's \`options\`. When a global and a command option share a name, the command option wins.
+
+## Unknown and Required Options
+
+Unknown options are ignored by default. Create the app with \`strict: true\` to reject them (\`Unknown option: --zzz\`). The \`required\` flag of an option is enforced by the \`validationPlugin()\` (see [Core Plugins](/docs/core-plugins)).
 
 ## Next Steps
 
@@ -478,66 +590,92 @@ app.option('--color', 'Enable colors', { default: true });
 `;
 
 const subcommandsContent =
-  String.raw`# Subcommands
+  `# Subcommands
 
-Subcommands allow you to organize related commands hierarchically, like Git or Docker.
+Subcommands organize related commands hierarchically, like Git or Docker.
 
 ## Creating Subcommands
 
-Chain \`.command()\` calls to create nested commands:
+Calling \`.command()\` on a \`CommandBuilder\` creates a nested command and returns the builder for that child. Keep a reference to the parent when it has several children:
 
 \`\`\`typescript
-` +
-  codeExamples.subcommands.trim() +
-  `
+import { cli } from '@oxog/cli';
+
+const app = cli('docker').version('1.0.0').describe('Container management CLI');
+
+// docker container ...
+const container = app.command('container').describe('Manage containers').alias('c');
+
+container
+  .command('ls')
+  .describe('List containers')
+  .alias('list', 'ps')
+  .option('--all', 'Show all containers')
+  .action(({ options }) => {
+    console.log(options.all ? 'Listing all containers...' : 'Listing running containers...');
+  });
+
+container
+  .command('stop')
+  .describe('Stop a container')
+  .argument('<id>', 'Container ID')
+  .action(({ args }) => {
+    console.log(\`Stopping container \${args.id}...\`);
+  });
+
+// docker image ...
+const image = app.command('image').describe('Manage images');
+
+image
+  .command('build')
+  .describe('Build an image')
+  .argument('<path>', 'Build context path')
+  .option('-t, --tag <name>', 'Image tag')
+  .action(({ args, options }) => {
+    console.log(\`Building image from \${args.path}...\`);
+    if (options.tag) console.log(\`Tag: \${options.tag}\`);
+  });
+
+app.run();
 \`\`\`
 
-## Subcommand Benefits
+\`\`\`bash
+$ docker container ls --all
+Listing all containers...
+$ docker c ps
+Listing running containers...
+$ docker image build . -t web:latest
+Building image from ....
+Tag: web:latest
+$ docker container rm abc
+Command "rm" not found
+\`\`\`
 
-- **Organization**: Group related commands
-- **Namespacing**: Avoid command name conflicts
-- **Context**: Share options/arguments across related commands
-- **Discovery**: Users can explore available commands
+A command group without its own action or arguments rejects an unknown subcommand with \`UnknownCommandError\` (exit code 1).
 
 ## Deep Nesting
 
-You can nest as deep as needed:
+You can nest as deep as needed. Each \`.command()\` call goes one level down:
 
 \`\`\`typescript
-app
-  .command('aws')
-  .command('ec2')
-  .command('instances')
-    .command('start')
-      .action(() => console.log('Starting instance'))
-    .command('stop')
-      .action(() => console.log('Stopping instance'));
+const instances = app.command('aws').command('ec2').command('instances');
+
+instances.command('start').action(() => console.log('Starting instance'));
+instances.command('stop').action(() => console.log('Stopping instance'));
+// myapp aws ec2 instances start
 \`\`\`
 
-## Inherited Options
+## Global Options
 
-Options defined on parent commands apply to all subcommands:
-
-\`\`\`typescript
-app
-  .option('--verbose', 'Enable verbose logging')
-  .option('--config <path>', 'Config file')
-  .command('deploy')
-    .action(({ options }) => {
-      // options.verbose and options.config are available here
-    });
-\`\`\`
-
-## Command Aliases
-
-Add shortcuts for subcommands:
+Options declared on the app are available to every command and subcommand, and may appear before or after the command path (\`myapp --verbose deploy\` and \`myapp deploy --verbose\` are equivalent). Options declared on a parent command are not inherited by its children.
 
 \`\`\`typescript
-app
-  .command('container')
-  .alias('c')
-  .command('ls')
-  .alias('list', 'ps');
+app.option('--verbose', 'Enable verbose logging').option('--config <path>', 'Config file');
+
+app.command('deploy').action(({ options }) => {
+  // options.verbose and options.config are available here
+  console.log(options.verbose, options.config);
+});
 \`\`\`
 
 ## Next Steps
@@ -547,13 +685,13 @@ app
 `;
 
 const middlewareContent =
-  String.raw`# Middleware
+  `# Middleware
 
-Middleware functions run before and after command execution, enabling cross-cutting concerns like logging, authentication, and timing.
+Middleware functions run before a command's action. Use them for cross-cutting concerns like logging, authentication or loading shared state.
 
-## Global Middleware
+A middleware has the signature \`(ctx, next) => void | Promise<void>\`. It receives the same \`ActionContext\` as the action and must call \`await next()\` to continue the chain. Throwing (or not calling \`next\`) stops the chain; throwing also prevents the action from running.
 
-Apply middleware to all commands:
+## Global and Command Middleware
 
 \`\`\`typescript
 ` +
@@ -561,68 +699,77 @@ Apply middleware to all commands:
   `
 \`\`\`
 
-## Command-Specific Middleware
+\`\`\`bash
+$ myapp deploy --token abc
+[INFO] Running: deploy
+Deploying...
+$ myapp deploy
+[INFO] Running: deploy
+Authentication required
+\`\`\`
 
-Apply middleware to a single command:
+- \`command.use(mw)\` adds middleware to one command. It works without any plugin.
+- \`app.middleware(mw)\` adds global middleware for every command. It requires \`middlewarePlugin()\`; without the plugin, global middleware is not run.
+
+## Execution Order
+
+Global middleware runs first, in registration order, followed by the command's middleware. The whole chain completes before the action starts, so code after \`await next()\` also runs before the action:
 
 \`\`\`typescript
-app.command('deploy')
-  .use((context) => {
-    console.log('Deploying to production...');
-  })
-  .action(({ args }) => {
-    console.log('Deployment complete');
-  });
-\`\`\`
+import { cli } from '@oxog/cli';
+import { middlewarePlugin } from '@oxog/cli/plugins';
 
-## Middleware Chain
+const app = cli('myapp').use(middlewarePlugin());
 
-Middleware runs in order:
-
-\`\`\`typescript
-app
-  .use((context) => {
-    console.log('1: Before all');
-    return () => console.log('1: After all');
-  })
-  .use((context) => {
-    console.log('2: Before all');
-    return () => console.log('2: After all');
-  })
-  .command('test')
-    .action(() => console.log('3: Action'));
-\`\`\`
-
-Output:
-\`\`\`
-1: Before all
-2: Before all
-3: Action
-2: After all
-1: After all
-\`\`\`
-
-## Async Middleware
-
-Middleware can be async:
-
-\`\`\`typescript
-app.use(async (context) => {
-  const start = Date.now();
-  return () => {
-    const duration = Date.now() - start;
-    console.log(\`Took \${duration}ms\`);
-  };
+app.middleware(async (_ctx, next) => {
+  console.log('1: before');
+  await next();
+  console.log('1: after next()');
 });
+
+app
+  .command('test')
+  .use(async (_ctx, next) => {
+    console.log('2: before');
+    await next();
+  })
+  .action(() => console.log('3: action'));
+
+app.run();
+\`\`\`
+
+\`\`\`bash
+$ myapp test
+1: before
+2: before
+1: after next()
+3: action
+\`\`\`
+
+To run code after the action, listen to the \`command:after\` event in a [plugin](/docs/creating-plugins).
+
+## requireAuth Helper
+
+\`requireAuth()\` from \`@oxog/cli/plugins\` builds a middleware that throws an \`Error('Authentication required')\` when the token getter returns a falsy value. Because it is a plain \`Error\`, the CLI reports it as \`Unexpected error: Authentication required\`:
+
+\`\`\`typescript
+import { requireAuth } from '@oxog/cli/plugins';
+
+app
+  .command('publish')
+  .option('--token <key>', 'Auth token')
+  .use(requireAuth((ctx) => (typeof ctx.options.token === 'string' ? ctx.options.token : null)))
+  .action(() => console.log('Publishing...'));
 \`\`\`
 
 ## Conditional Middleware
 
 \`\`\`typescript
-app.use((context) => {
-  if (context.command.name === 'deploy') {
+app.middleware(async (ctx, next) => {
+  if (ctx.command.name === 'deploy') {
     console.log('Running deployment checks...');
   }
+  await next();
 });
 \`\`\`
 
@@ -633,9 +780,9 @@ app.use((context) => {
 `;
 
 const fluentAPIContent =
-  String.raw`# Fluent Builder API
+  `# Fluent Builder API
 
-The fluent builder API provides a clean, chainable syntax for building CLIs.
+The fluent builder API provides a chainable syntax for building CLIs.
 
 ## Basic Usage
 
@@ -645,34 +792,45 @@ The fluent builder API provides a clean, chainable syntax for building CLIs.
   `
 \`\`\`
 
+\`\`\`bash
+$ myapp build
+Building to dist...
+$ myapp build --watch
+Building in watch mode...
+$ myapp serve -p 8080
+Server running on port 8080
+\`\`\`
+
 ## Method Chaining
 
-Every method returns the CLI or CommandBuilder for chaining:
+App methods return the app; \`.command()\` returns a \`CommandBuilder\`, whose methods return the same builder:
 
 \`\`\`typescript
+import { cli } from '@oxog/cli';
+
 const app = cli('myapp')
-  .version('1.0.0')           // Returns CLI
-  .description('My CLI')      // Returns CLI
-  .option('--verbose')        // Returns CLI
-  .command('build')           // Returns CommandBuilder
-    .option('--watch');       // Returns CommandBuilder
+  .version('1.0.0') // CLI
+  .describe('My CLI') // CLI
+  .option('--verbose'); // CLI
+
+const build = app
+  .command('build') // CommandBuilder for "build"
+  .option('--watch'); // CommandBuilder for "build"
+
+build.command('docs'); // CommandBuilder for the nested "build docs"
+build.parent(); // returns the CLI app
 \`\`\`
+
+Calling \`.command()\` on a builder creates a subcommand, not a sibling. Start each top-level command from \`app\`.
 
 ## Configuration Flow
 
-1. Create CLI with \`cli(name)\`
-2. Configure CLI (version, description, global options)
-3. Add commands with \`.command(name)\`
-4. Configure command (description, arguments, options)
-5. Set action handler with \`.action(handler)\`
-6. Run with \`app.run()\`
-
-## Benefits
-
-- **Readable**: Left-to-right flow
-- **Intellisense**: Full TypeScript autocomplete
-- **Flexible**: Easy to reorder or modify
-- **Type-Safe**: Catch errors at compile time
+1. Create the app with \`cli(name)\` or \`cli(options)\`
+2. Configure it (version, description, global options, plugins)
+3. Add commands with \`app.command(name)\`
+4. Configure each command (description, arguments, options, aliases, middleware)
+5. Set the action handler with \`.action(handler)\`
+6. Run with \`app.run()\` or \`await app.runAsync()\`
 
 ## Next Steps
 
@@ -681,9 +839,9 @@ const app = cli('myapp')
 `;
 
 const configAPIContent =
-  String.raw`# Object Config API
+  `# Object Config API
 
-The object config API lets you define your CLI declaratively using configuration objects.
+The object config API defines the CLI declaratively with a single object passed to \`cli()\`. It is exported from \`@oxog/cli\` and, for convenience, from \`@oxog/cli/config\`.
 
 ## Basic Usage
 
@@ -693,63 +851,97 @@ The object config API lets you define your CLI declaratively using configuration
   `
 \`\`\`
 
+\`\`\`bash
+$ myapp build -o out
+Building to out...
+$ myapp d production --force
+Deploying to production (forced)...
+\`\`\`
+
 ## Configuration Structure
 
+\`cli(options)\` accepts a \`CLIOptions\` object:
+
 \`\`\`typescript
-const config = {
-  // CLI-level configuration
+import type { ArgumentDef, CLIOptions, CommandDef, OptionDef } from '@oxog/cli';
+
+// Shape of the config object (simplified)
+type Config = {
   name: string;
   version?: string;
   description?: string;
-  options?: OptionDef[];
+  strict?: boolean; // reject unknown options
+  exitOnError?: boolean; // default true
+  plugins?: CLIOptions['plugins'];
+  options?: Record<string, Omit<OptionDef, 'name'>>; // global options, keyed by name
+  commands?: Record<string, CommandDef>; // keyed by command name
+};
 
-  // Commands
-  commands?: {
-    [commandName: string]: {
-      description?: string;
-      arguments?: ArgumentDef[];
-      options?: OptionDef[];
-      action: ActionHandler;
-    };
-  };
+// A command definition
+type Command = {
+  description?: string;
+  aliases?: string[];
+  arguments?: Record<string, Omit<ArgumentDef, 'name'>>; // in positional order
+  options?: Record<string, Omit<OptionDef, 'name'>>;
+  commands?: Record<string, CommandDef>; // nested subcommands
+  action?: CommandDef['action'];
+  middleware?: CommandDef['middleware'];
 };
 \`\`\`
 
-## Command Definition
+The record key is the name. Arguments are positional in the order of their keys.
+
+## Nested Commands
 
 \`\`\`typescript
-commands: {
-  build: {
-    description: 'Build the project',
-    options: [
-      { flags: '--watch', description: 'Watch mode' }
-    ],
-    action: async ({ options }) => {
-      console.log('Building...');
-    }
-  }
-}
+import { cli } from '@oxog/cli';
+
+const app = cli({
+  name: 'db',
+  commands: {
+    migrate: {
+      description: 'Database migrations',
+      commands: {
+        up: { action: () => console.log('Migrating up') },
+        down: {
+          arguments: { steps: { type: 'number', default: 1 } },
+          action: ({ args }) => console.log(\`Rolling back \${args.steps} step(s)\`),
+        },
+      },
+    },
+  },
+});
+
+app.run();
 \`\`\`
 
-## Benefits
+\`\`\`bash
+$ db migrate up
+Migrating up
+$ db migrate down 2
+Rolling back 2 step(s)
+\`\`\`
 
-- **Declarative**: Define structure as data
-- **Serializable**: Config can be loaded from JSON
-- **Shareable**: Easy to create reusable configs
-- **Immutable**: Config objects don't change
+## Combining Styles
 
-## Dynamic Configuration
+The object returned by \`cli(options)\` is the same \`CLI\` as in the fluent API, so you can keep adding commands, options and plugins with method calls.
+
+## Loading Commands from Modules
+
+Because commands are plain objects, they can live in separate modules:
 
 \`\`\`typescript
-const commands = {};
-const commandFiles = glob('./commands/*.ts');
+import { cli, type CommandDef } from '@oxog/cli';
 
-for (const file of commandFiles) {
-  const { default: command } = await import(file);
-  commands[command.name] = command;
-}
+// e.g. exported from ./commands/build.ts
+const build: CommandDef = {
+  description: 'Build the project',
+  action: () => console.log('Building...'),
+};
 
-const app = cli({ name: 'myapp', commands });
+const app = cli({ name: 'myapp', commands: { build } });
+
+app.run();
 \`\`\`
 
 ## Next Steps
@@ -759,9 +951,9 @@ const app = cli({ name: 'myapp', commands });
 `;
 
 const decoratorAPIContent =
-  String.raw`# Decorator API
+  `# Decorator API
 
-The decorator API uses TypeScript decorators for class-based CLI definition.
+The decorator API defines commands as methods of a class. It is exported from \`@oxog/cli/decorator\` and uses legacy TypeScript decorators, so set \`"experimentalDecorators": true\` in \`tsconfig.json\`. No \`reflect-metadata\` is needed.
 
 ## Basic Usage
 
@@ -771,78 +963,98 @@ The decorator API uses TypeScript decorators for class-based CLI definition.
   `
 \`\`\`
 
+\`\`\`bash
+$ myapp build "src/**" -w
+Building src/**...
+Watch mode enabled
+$ myapp test --filter parser
+Running tests...
+Filter: parser
+\`\`\`
+
 ## Available Decorators
 
-### @CLI
-Defines the main CLI class:
+### CLI decorator
+\`@CLI(options)\` is a class decorator that takes the same \`CLIOptions\` as \`cli()\`:
 
 \`\`\`typescript
-@CLI({
-  name: 'myapp',
-  version: '1.0.0',
-  description: 'My CLI Application'
-})
-class MyCLI {}
+import { CLI, CLIApplication } from '@oxog/cli/decorator';
+
+@CLI({ name: 'myapp', version: '1.0.0', description: 'My CLI Application' })
+class MyCLI extends CLIApplication {}
 \`\`\`
 
-### @Command
-Defines a command method:
+### Command decorator
+\`@Command(name?, def?)\` registers a method as a command. The name defaults to the method name; \`def\` accepts \`description\`, \`aliases\` and \`middleware\`.
 
 \`\`\`typescript
-@Command({ description: 'Build the project' })
-build(@Argument('<pattern>') pattern: string) {
-  console.log(\`Building \${pattern}...\`);
-}
-\`\`\`
-
-### @Option
-Injects an option value:
-
-\`\`\`typescript
-@Command({ description: 'Run tests' })
-test(
-  @Option('--coverage') coverage: boolean,
-  @Option('--filter <pattern>') filter?: string
-) {
-  if (coverage) console.log('Coverage enabled');
-}
-\`\`\`
-
-### @Argument
-Injects an argument value:
-
-\`\`\`typescript
-@Command({ description: 'Greet someone' })
-greet(@Argument('<name>') name: string) {
-  console.log(\`Hello, \${name}!\`);
-}
-\`\`\`
-
-## Benefits
-
-- **OOP**: Organize code in classes
-- **DI**: Automatic dependency injection
-- **Reusable**: Extend base classes
-- **Testable**: Easy to mock and test
-
-## Inheritance
-
-\`\`\`typescript
-class BaseCLI {
-  @Option('--verbose') verbose = false;
-
-  log(message: string) {
-    if (this.verbose) console.log(message);
-  }
-}
+import { CLI, Command, CLIApplication } from '@oxog/cli/decorator';
 
 @CLI({ name: 'myapp' })
-class MyCLI extends BaseCLI {
-  @Command()
+class MyCLI extends CLIApplication {
+  @Command('build', { description: 'Build the project', aliases: ['b'] })
   build() {
-    this.log('Building...');
+    console.log('Building...');
   }
 }
+\`\`\`
+
+### Argument decorator
+\`@Argument(name, def?)\` binds a positional argument to a parameter. Arguments are required unless \`required: false\` is passed.
+
+\`\`\`typescript
+import { CLI, Command, Argument, CLIApplication } from '@oxog/cli/decorator';
+
+@CLI({ name: 'myapp' })
+class MyCLI extends CLIApplication {
+  @Command('greet', { description: 'Greet someone' })
+  greet(@Argument('name') name: string) {
+    console.log(\`Hello, \${name}!\`);
+  }
+}
+\`\`\`
+
+### Option decorator
+\`@Option(name, def?)\` binds an option (name without dashes) to a parameter. \`def\` is an \`OptionDef\` without the name: \`alias\`, \`type\`, \`default\`, \`choices\`, \`description\`, ...
+
+\`\`\`typescript
+import { CLI, Command, Option, CLIApplication } from '@oxog/cli/decorator';
+
+@CLI({ name: 'myapp' })
+class MyCLI extends CLIApplication {
+  @Command('serve')
+  serve(@Option('port', { alias: 'p', type: 'number', default: 3000 }) port: number) {
+    console.log(\`Listening on \${port}\`);
+  }
+}
+\`\`\`
+
+## CLIApplication
+
+Extend \`CLIApplication\` to get:
+
+- \`run(argv?)\` and \`runAsync(argv?)\` - assemble the CLI and run it
+- \`toCLI()\` - assemble and return the underlying \`CLI\` object
+- \`plugins()\` - override to return plugins to register
+
+\`\`\`typescript
+import type { CLIPlugin } from '@oxog/cli';
+import { CLI, Command, CLIApplication } from '@oxog/cli/decorator';
+import { spinnerPlugin } from '@oxog/cli/plugins';
+
+@CLI({ name: 'myapp' })
+class MyCLI extends CLIApplication {
+  protected plugins(): CLIPlugin[] {
+    return [spinnerPlugin()];
+  }
+
+  @Command('hello')
+  hello() {
+    console.log('Hello!');
+  }
+}
+
+await new MyCLI().runAsync(['hello']);
 \`\`\`
 
 ## Next Steps
@@ -851,66 +1063,93 @@ class MyCLI extends BaseCLI {
 - Explore [Object Config API](/docs/config-api)
 `;
 
-const pluginsContent = String.raw`# Plugin System
+const pluginsContent =
+  `# Plugin System
 
-@oxog/cli uses a micro-kernel architecture with a powerful plugin system for extensibility.
+@oxog/cli uses a small micro-kernel with a plugin system for extensibility.
 
-## What are Plugins?
+## What are Plugins
 
-Plugins are packages that extend CLI functionality. They can:
-- Add new commands
-- Modify existing behavior
-- Provide utilities
-- Integrate with external services
+A plugin is an object with a name, a version and an \`install(kernel)\` function. Plugins can:
+
+- Listen to lifecycle events (\`command:before\`, \`command:after\`, \`help\`, \`version\`, \`error\`)
+- Add utilities to the action context (that is how \`spinner\`, \`logger\`, \`table\`, ... are provided)
+- Add options or commands to the app in \`onInit\`
+- Depend on other plugins
 
 ## Using Plugins
 
-Use the \`.use()\` method to register plugins:
+Register plugins with \`.use()\`, or pass them in the \`plugins\` array of \`cli(options)\`. The built-in plugins are factory functions exported from \`@oxog/cli/plugins\`:
 
 \`\`\`typescript
 import { cli } from '@oxog/cli';
-import { prompt, spinner, table } from '@oxog/cli/plugins';
+import { promptPlugin, spinnerPlugin, tablePlugin } from '@oxog/cli/plugins';
 
-const app = cli('myapp')
-  .use(prompt())
-  .use(spinner())
-  .use(table());
+const app = cli('myapp').use(promptPlugin()).use(spinnerPlugin()).use(tablePlugin());
 \`\`\`
+
+Context fields added by plugins (\`prompt\`, \`spinner\`, \`table\`, ...) are optional in the \`ActionContext\` type. Use \`!\` or a check when you know the plugin is installed.
 
 ## Plugin Structure
 
-A plugin is a function that receives the CLI kernel:
-
 \`\`\`typescript
-interface CLIPlugin {
-  (kernel: CLIKernel): void | Promise<void>;
+import type { CLIKernel } from '@oxog/cli';
+
+// The CLIPlugin interface (simplified)
+interface PluginShape {
+  readonly name: string; // unique, kebab-case
+  readonly version: string;
+  readonly dependencies?: readonly string[]; // names of plugins to initialize first
+  install(kernel: CLIKernel): void; // called by app.use()
+  onInit?(context: Record<string, unknown>): void | Promise<void>; // before the first run; context.app is the CLI
+  onDestroy?(): void | Promise<void>; // when unregistered
+  onError?(error: Error): void;
 }
 \`\`\`
 
 ## Creating Simple Plugins
 
 \`\`\`typescript
-const loggerPlugin = (kernel) => {
-  kernel.on('command:start', (context) => {
-    console.log(\`Starting: \${context.command.name}\`);
-  });
+import { cli, type CLIPlugin, type CommandBeforeEvent } from '@oxog/cli';
 
-  kernel.on('command:end', (context) => {
-    console.log(\`Finished: \${context.command.name}\`);
-  });
+const timingPlugin: CLIPlugin = {
+  name: 'timing',
+  version: '1.0.0',
+  install(kernel) {
+    let start = 0;
+    kernel.on('command:before', (data) => {
+      start = Date.now();
+      console.log(\`Starting: \${(data as CommandBeforeEvent).command.name}\`);
+    });
+    kernel.on('command:after', () => {
+      console.log(\`Finished in \${Date.now() - start}ms\`);
+    });
+  },
 };
 
-app.use(loggerPlugin);
+const app = cli('myapp').use(timingPlugin);
 \`\`\`
 
 ## Plugin Configuration
 
-\`\`\`typescript
-const configPlugin = (options) => (kernel) => {
-  kernel.setConfig('myPlugin', options);
-};
+Plugins that take options are usually written as factory functions:
 
-app.use(configPlugin({ apiKey: 'xxx' }));
+\`\`\`typescript
+import type { CLIPlugin } from '@oxog/cli';
+
+function bannerPlugin(options: { text: string }): CLIPlugin {
+  return {
+    name: 'banner',
+    version: '1.0.0',
+    install(kernel) {
+      kernel.on('command:before', () => {
+        console.log(options.text);
+      });
+    },
+  };
+}
+
+app.use(bannerPlugin({ text: '== myapp ==' }));
 \`\`\`
 
 ## Next Steps
@@ -919,160 +1158,141 @@ app.use(configPlugin({ apiKey: 'xxx' }));
 - Learn [Creating Plugins](/docs/creating-plugins)
 `;
 
-const corePluginsContent = String.raw`# Core Plugins
+const corePluginsContent =
+  `# Core Plugins
 
-@oxog/cli includes several built-in core plugins that are automatically loaded and provide essential CLI functionality.
+The core plugins are exported from \`@oxog/cli/plugins\`. They are not loaded automatically: register the ones you want with \`.use()\`.
 
-## Help Plugin
+## Built-in Help and Version
 
-Automatic help text generation for all commands:
+Without any plugin, the CLI already handles:
+
+- no arguments, \`--help\` - prints the help
+- \`--version\` - prints the version set with \`.version()\`
+
+This applies unless your app defines its own \`help\` or \`version\` options.
 
 \`\`\`typescript
 import { cli } from '@oxog/cli';
 
-const app = cli('myapp')
-  .version('1.0.0')
-  .description('My awesome CLI');
+const app = cli('myapp').version('1.0.0').describe('My awesome CLI');
 
-app.command('build')
-  .description('Build the project')
+app
+  .command('build')
+  .describe('Build the project')
   .option('--watch', 'Watch for changes')
   .action(() => {});
 
+app.option('-v, --verbose', 'Verbose output');
+
 app.run();
-
-// Usage:
-// myapp --help          Show global help
-// myapp build --help    Show command-specific help
 \`\`\`
 
-### Help Output
+\`\`\`bash
+$ myapp --help
+Usage: myapp [command] [options]
 
+Commands:
+  build                Build the project
+
+Options:
+  -v, --verbose        Verbose output
+$ myapp --version
+1.0.0
 \`\`\`
-myapp v1.0.0
+
+Help is printed for the application; \`myapp build --help\` prints the same application help and does not run \`build\`.
+
+## Help Plugin
+
+\`helpPlugin()\` registers a \`--help\` option (with \`-h\` when that alias is free) and prints a formatted help page. Pass \`format\` to render your own text:
+
+\`\`\`typescript
+import { cli } from '@oxog/cli';
+import { helpPlugin } from '@oxog/cli/plugins';
+
+const app = cli('myapp').describe('My awesome CLI').use(helpPlugin());
+
+app.command('build').describe('Build the project').action(() => {});
+
+app.run();
+\`\`\`
+
+\`\`\`bash
+$ myapp -h
 
 My awesome CLI
 
 Usage:
-  myapp <command> [options]
+  $ myapp [command] [options]
 
 Commands:
-  build     Build the project
-  help      Display help for a command
+  build            Build the project
 
-Options:
-  -h, --help      Display help
-  -v, --version   Display version
+Help:
+  -h, --help            Show this help message
 
-Run 'myapp <command> --help' for more information on a command.
 \`\`\`
 
-### Customizing Help
-
 \`\`\`typescript
-app.configureHelp({
-  showUsage: true,
-  showDescription: true,
-  showCommands: true,
-  showOptions: true,
-  sortCommands: true,
-  sortOptions: true
-});
+import { helpPlugin } from '@oxog/cli/plugins';
+
+app.use(
+  helpPlugin({
+    format: ({ app }) => \`\${app.name} - commands: \${[...app.commands.keys()].join(', ')}\`,
+  })
+);
 \`\`\`
 
 ## Version Plugin
 
-Automatic version display:
+\`versionPlugin()\` registers a \`--version\` option and prints the version. Options: \`version\` (overrides the app version) and \`format\`:
 
 \`\`\`typescript
-const app = cli('myapp')
-  .version('1.0.0')          // Set version
-  .version('1.0.0', '-V');   // Custom flag
+import { versionPlugin } from '@oxog/cli/plugins';
 
-// Usage:
-// myapp --version
-// myapp -v
+app.version('1.0.0').use(versionPlugin({ format: (v) => \`myapp v\${v}\` }));
+// myapp --version  →  myapp v1.0.0
 \`\`\`
 
-### Dynamic Version
+To use the version from \`package.json\`, read it at runtime:
 
 \`\`\`typescript
-import pkg from './package.json';
+import { readFileSync } from 'node:fs';
 
-const app = cli('myapp')
-  .version(pkg.version);
+const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as {
+  version: string;
+};
+
+app.version(pkg.version);
 \`\`\`
 
 ## Validation Plugin
 
-Automatic argument and option validation:
+The parser already rejects missing required arguments, invalid numbers, values outside \`choices\` and failed \`validate\` functions. \`validationPlugin()\` adds checks before the action runs, most importantly for options marked \`required: true\`:
 
 \`\`\`typescript
-app.command('deploy')
-  .argument('<env>', 'Environment', {
-    choices: ['staging', 'production'],
-    validate: (v) => v !== 'production' || process.env.ALLOW_PROD
-  })
-  .option('--port <number>', 'Port number', {
-    coerce: Number,
-    validate: (v) => v > 0 && v < 65536 || 'Invalid port'
-  })
+import { cli } from '@oxog/cli';
+import { validationPlugin } from '@oxog/cli/plugins';
+
+const app = cli('myapp').use(validationPlugin());
+
+app
+  .command('deploy')
+  .argument('<env>', 'Environment')
+  .option('--region <region>', 'Cloud region', { required: true })
   .action(({ args, options }) => {
-    console.log(\`Deploying to \${args.env} on port \${options.port}\`);
+    console.log(\`Deploying to \${args.env} in \${options.region}\`);
   });
+
+app.run();
 \`\`\`
-
-### Validation Features
-
-- **Required arguments**: Validated automatically
-- **Choices**: Values restricted to allowed set
-- **Custom validators**: Return true or error message
-- **Type coercion**: Automatic type conversion
-- **Default values**: Applied when not provided
-
-### Validation Errors
-
-\`\`\`typescript
-// If validation fails:
-// Error: Invalid value 'invalid' for argument 'env'.
-// Allowed values: staging, production
-\`\`\`
-
-## Error Boundary Plugin
-
-Global error handling for the CLI:
-
-\`\`\`typescript
-app.setErrorHandler((error, context) => {
-  if (error.code === 'VALIDATION_ERROR') {
-    console.error(\`Validation failed: \${error.message}\`);
-  } else {
-    console.error(\`Error: \${error.message}\`);
-  }
-
-  if (context.options.verbose) {
-    console.error(error.stack);
-  }
-
-  process.exit(error.exitCode || 1);
-});
-\`\`\`
-
-## Built-in Commands
-
-### Help Command
 
 \`\`\`bash
-myapp help              # Show general help
-myapp help build        # Show help for 'build' command
-myapp build --help      # Same as above
-\`\`\`
-
-### Version Command
-
-\`\`\`bash
-myapp --version         # Show version
-myapp -v                # Short form
+$ myapp deploy staging
+Missing required option: --region
+$ myapp deploy staging --region eu-west-1
+Deploying to staging in eu-west-1
 \`\`\`
 
 ## Next Steps
@@ -1081,97 +1301,486 @@ myapp -v                # Short form
 - Learn [Creating Plugins](/docs/creating-plugins)
 `;
 
-const creatingPluginsContent = String.raw`# Creating Plugins
+const optionalPluginsContent =
+  `# Optional Plugins
 
-Build your own plugins to extend @oxog/cli functionality.
+@oxog/cli ships a set of optional plugins. They are part of the package (no extra installs) and exported from \`@oxog/cli/plugins\`.
+
+## Installation
+
+\`\`\`typescript
+import { cli } from '@oxog/cli';
+import {
+  colorPlugin,
+  completionPlugin,
+  configPlugin,
+  loggerPlugin,
+  middlewarePlugin,
+  progressPlugin,
+  promptPlugin,
+  spinnerPlugin,
+  tablePlugin,
+} from '@oxog/cli/plugins';
+
+const app = cli('myapp')
+  .use(colorPlugin())
+  .use(completionPlugin())
+  .use(configPlugin({ name: 'myapp' }))
+  .use(loggerPlugin())
+  .use(middlewarePlugin())
+  .use(progressPlugin())
+  .use(promptPlugin())
+  .use(spinnerPlugin())
+  .use(tablePlugin());
+\`\`\`
+
+Each plugin adds its utility to the action context. The context fields are optional in the types, hence the \`!\` in the examples below.
+
+## Prompt Plugin
+
+Interactive prompts: \`input\`, \`password\`, \`confirm\`, \`select\`, \`multiselect\`, \`autocomplete\`, \`number\`, \`date\`, \`editor\` and \`wizard\`. Prompts read from an interactive terminal (TTY).
+
+\`\`\`typescript
+import { promptPlugin } from '@oxog/cli/plugins';
+
+app.use(promptPlugin());
+
+app.command('init').action(async ({ prompt }) => {
+  // Text input
+  const name = await prompt!.input({
+    message: 'Project name:',
+    default: 'my-project',
+    validate: (v) => v.length > 0 || 'Name is required',
+  });
+
+  // Password input (masked)
+  const token = await prompt!.password({ message: 'API Token:' });
+
+  // Single selection
+  const framework = await prompt!.select({
+    message: 'Choose framework:',
+    choices: [
+      { value: 'react', label: 'React', hint: 'Popular UI library' },
+      { value: 'vue', label: 'Vue', hint: 'Progressive framework' },
+      { value: 'svelte', label: 'Svelte', hint: 'Compiler-based' },
+    ],
+  });
+
+  // Multiple selection
+  const features = await prompt!.multiselect({
+    message: 'Select features:',
+    choices: ['typescript', 'eslint', 'prettier', 'testing'],
+    required: true,
+  });
+
+  // Confirmation
+  const confirmed = await prompt!.confirm({ message: 'Create project?', default: true });
+
+  // Number input
+  const port = await prompt!.number({ message: 'Port:', default: 3000, min: 1, max: 65535 });
+
+  // Autocomplete with search
+  const country = await prompt!.autocomplete({
+    message: 'Select country:',
+    choices: ['USA', 'UK', 'Germany', 'France', 'Japan'],
+    limit: 5,
+  });
+
+  console.log({ name, token, framework, features, confirmed, port, country });
+});
+\`\`\`
+
+## Progress Plugin
+
+Progress bars with percentage, ETA and rate:
+
+\`\`\`typescript
+import { progressPlugin } from '@oxog/cli/plugins';
+
+app.use(progressPlugin());
+
+app.command('download').action(async ({ progress }) => {
+  const bar = progress!.create({
+    total: 100,
+    format: 'Downloading [:bar] :percent :eta',
+  });
+
+  for (let i = 1; i <= 100; i++) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    bar.update(i);
+  }
+  bar.complete();
+});
+\`\`\`
+
+### Progress Options
+
+- \`total\` - total value (required)
+- \`current\` - initial value
+- \`width\` - bar width in characters
+- \`completeChar\` / \`incompleteChar\` - bar characters
+- \`format\` - format string (default \`:bar :percent :eta\`)
+- \`showPercentage\`, \`showETA\` - toggles
+
+Bar methods: \`update(value)\`, \`increment(delta?)\`, \`setTotal(total)\`, \`complete()\`, \`stop()\`. The bar is drawn only when stdout is a TTY; otherwise nothing is printed.
+
+### Format Tokens
+
+- \`:bar\` - the progress bar
+- \`:percent\` - percentage complete
+- \`:current\` / \`:total\` - current and total value
+- \`:eta\` - estimated time remaining
+- \`:elapsed\` - elapsed time
+- \`:rate\` - items per second
+- \`:bytes\` / \`:totalBytes\` - current and total value formatted as bytes
+
+## Table Plugin
+
+Formatted tables with six border styles: \`none\`, \`single\` (default), \`double\`, \`rounded\`, \`heavy\` and \`ascii\`.
+
+\`\`\`typescript
+import { cli } from '@oxog/cli';
+import { tablePlugin } from '@oxog/cli/plugins';
+
+const app = cli('myapp').use(tablePlugin());
+
+app.command('list').action(({ table }) => {
+  const rows = [
+    { name: 'app-1', status: 'running', port: 3000 },
+    { name: 'app-2', status: 'stopped', port: 3001 },
+  ];
+
+  table!.print(rows, {
+    border: 'rounded',
+    columns: [
+      { key: 'name', header: 'Name' },
+      { key: 'status', header: 'Status' },
+      { key: 'port', header: 'Port', align: 'right' },
+    ],
+  });
+});
+
+app.run();
+\`\`\`
+
+\`\`\`bash
+$ myapp list
+╭───────┬─────────┬──────╮
+│ Name  │ Status  │ Port │
+├───────┼─────────┼──────┤
+│ app-1 │ running │ 3000 │
+│ app-2 │ stopped │ 3001 │
+╰───────┴─────────┴──────╯
+\`\`\`
+
+\`table.render(rows, options)\` returns the table as a string instead of printing it.
+
+### Table Options
+
+- \`columns\` - keys or column definitions (\`key\`, \`header\`, \`width\`, \`align\`, \`format\`)
+- \`border\` - border style
+- \`header\` - show the header row (default: true)
+- \`padding\` - cell padding (default: 1)
+
+## Config Plugin
+
+Loads configuration from files, environment variables and defaults:
+
+\`\`\`typescript
+import { configPlugin } from '@oxog/cli/plugins';
+
+app.use(
+  configPlugin({
+    name: 'myapp', // used for the default file names
+    defaults: { port: 3000, host: 'localhost' },
+    envPrefix: 'MYAPP', // MYAPP_PORT=8080 sets "port"
+  })
+);
+
+app.command('start').action(({ config }) => {
+  // Get a value with a default
+  const port = config!.get('port', 3000);
+
+  // Dot paths read nested values (MYAPP_DATABASE_HOST sets "database.host")
+  const dbHost = config!.get('database.host', 'localhost');
+
+  // The whole merged object and the file it came from
+  console.log(port, dbHost, config!.config, config!.filePath);
+});
+\`\`\`
+
+### Supported Files
+
+By default, these files are searched in the current directory: \`myapp.config.json\`, \`myapp.config.js\`, \`.myapprc\`, \`.myapprc.json\`, \`.myapprc.yaml\`, \`.myapprc.yml\`, \`.myapprc.toml\` and \`.env\`, then a \`myapp\` key in \`package.json\`. Use \`searchPaths\` and \`fileNames\` to change this.
+
+## Completion Plugin
+
+Shell completion scripts for bash, zsh and fish:
+
+\`\`\`typescript
+import { completionPlugin } from '@oxog/cli/plugins';
+
+app.use(completionPlugin());
+
+// Adds a "completion" command:
+// myapp completion bash             - print the bash completion script
+// myapp completion zsh              - print the zsh completion script
+// myapp completion fish             - print the fish completion script
+// myapp completion bash --install   - print installation instructions
+\`\`\`
+
+Pass \`commandName\` to rename the command. Inside actions, \`completion.generate(shell)\` returns a script and \`completion.detectShell()\` guesses the current shell.
+
+### Installation
+
+\`\`\`bash
+# Bash
+myapp completion bash >> ~/.bashrc
+source ~/.bashrc
+
+# Zsh
+myapp completion zsh >> ~/.zshrc
+source ~/.zshrc
+
+# Fish
+myapp completion fish > ~/.config/fish/completions/myapp.fish
+\`\`\`
+
+## Color Plugin
+
+Terminal colors through a built-in chainable, Chalk-compatible API (\`pigment\`, also available as \`chalk\`) and the older function API (\`color\`):
+
+\`\`\`typescript
+import { colorPlugin } from '@oxog/cli/plugins';
+
+app.use(colorPlugin());
+
+app.command('status').action(({ color, pigment }) => {
+  // Chainable API
+  console.log(pigment!.red.bold('Error!'));
+  console.log(pigment!.green.italic('Success!'));
+  console.log(pigment!.hex('#ff6600').underline('Custom color'));
+  console.log(pigment!.bgBlue.white(' Badge '));
+
+  // Function API
+  console.log(color!.green('✓ Success'));
+  console.log(color!.bold(color!.cyan('Important')));
+  console.log(color!.hex('#ff6600', 'Orange text'));
+  console.log(color!.rgb(255, 100, 0, 'Custom color'));
+});
+\`\`\`
+
+Colors are disabled automatically when output is not a terminal, when \`NO_COLOR\` is set, or with \`FORCE_COLOR=0\`. The pigment API is also available outside actions:
+
+\`\`\`typescript
+import { createPigment } from '@oxog/cli/plugins';
+
+const pigment = createPigment();
+console.log(pigment.yellow.bold('Warning'));
+\`\`\`
+
+## Spinner Plugin
+
+Loading indicators. \`spinner.start(text)\` returns a running spinner:
+
+\`\`\`typescript
+import { spinnerPlugin } from '@oxog/cli/plugins';
+
+app.use(spinnerPlugin());
+
+app.command('install').action(async ({ spinner }) => {
+  const spin = spinner!.start('Installing dependencies...');
+
+  try {
+    await new Promise((resolve) => setTimeout(resolve, 1000));
+    spin.succeed('Dependencies installed!');
+  } catch {
+    spin.fail('Installation failed');
+  }
+});
+\`\`\`
+
+### Spinner Methods
+
+- \`update(text)\` or \`spin.text = text\` - change the text
+- \`succeed(text?)\` - stop with a success mark (✔)
+- \`fail(text?)\` - stop with a failure mark (✖)
+- \`warn(text?)\` - stop with a warning mark (⚠)
+- \`info(text?)\` - stop with an info mark (ℹ)
+
+When stdout is not a TTY, the spinner prints its text once instead of animating.
+
+## Logger Plugin
+
+Leveled logging (\`debug\`, \`info\`, \`warn\`, \`error\`):
+
+\`\`\`typescript
+import { cli } from '@oxog/cli';
+import { loggerPlugin } from '@oxog/cli/plugins';
+
+const app = cli('myapp').use(loggerPlugin({ level: 'debug' }));
+
+app.command('build').action(({ logger }) => {
+  logger!.debug('Starting build...');
+  logger!.info('Building project');
+  logger!.warn('Deprecated API detected');
+
+  // Extra arguments are printed after the message
+  logger!.info('Request completed', { duration: 150, status: 200 });
+});
+
+app.run();
+\`\`\`
+
+\`\`\`bash
+$ myapp build
+[DEBUG] Starting build...
+[INFO] Building project
+[WARN] Deprecated API detected
+[INFO] Request completed { duration: 150, status: 200 }
+\`\`\`
+
+Options: \`level\` (minimum level, default \`info\`) and \`timestamp\` (prefix ISO timestamps). When the command has a truthy \`verbose\` option, every level is printed. \`warn\` writes to stderr via \`console.warn\`, \`error\` via \`console.error\`.
+
+## Middleware Plugin
+
+Enables global middleware registered with \`app.middleware()\`. See [Middleware](/docs/middleware).
+
+## Next Steps
+
+- Learn [Creating Plugins](/docs/creating-plugins)
+- Explore [Core Plugins](/docs/core-plugins)
+`;
+
+const creatingPluginsContent =
+  `# Creating Plugins
+
+Build your own plugins to extend @oxog/cli.
 
 ## Plugin Basics
 
-A plugin is a function that receives the CLI kernel:
+A plugin is a \`CLIPlugin\` object. \`install(kernel)\` runs when the plugin is registered with \`app.use()\`; \`onInit(context)\` runs once before the first command, with \`context.app\` set to the CLI:
 
 \`\`\`typescript
-const myPlugin = (kernel: CLIKernel) => {
-  // Register event listeners
-  kernel.on('command:start', (context) => {
-    console.log('Command started!');
-  });
+import { cli, type CLI, type CLIPlugin } from '@oxog/cli';
 
-  // Add configuration
-  kernel.setConfig('myPlugin', { option: 'value' });
-
-  // Modify commands
-  kernel.registerCommand({
-    name: 'my-command',
-    action: () => console.log('Hello from plugin!')
-  });
+const myPlugin: CLIPlugin = {
+  name: 'my-plugin',
+  version: '1.0.0',
+  install(kernel) {
+    kernel.on('command:before', () => {
+      console.log('Command started!');
+    });
+  },
+  onInit(context) {
+    // Add a global option and a command to the app
+    const app = context.app as CLI;
+    app.option('--trace', 'Print a trace line');
+    app.command('plugin-info').action(() => console.log('Hello from plugin!'));
+  },
 };
 
-app.use(myPlugin);
+const app = cli('myapp').use(myPlugin);
+
+app.command('build').action(() => console.log('Building...'));
+
+app.run();
+\`\`\`
+
+\`\`\`bash
+$ myapp build
+Command started!
+Building...
+$ myapp plugin-info
+Command started!
+Hello from plugin!
 \`\`\`
 
 ## Event System
 
-Listen to CLI lifecycle events:
+The kernel emits these events. Handlers receive one data argument (typed as \`unknown\`; cast it to the matching event type) and may be async:
+
+- \`command:before\` - \`{ command, context }\` (\`CommandBeforeEvent\`), before middleware and the action
+- \`command:after\` - \`{ command, context }\` (\`CommandAfterEvent\`), after the action finished
+- \`help\` - \`{ app }\` when help is printed
+- \`version\` - \`{ version }\` when \`versionPlugin()\` prints the version
+- \`error\` - the thrown \`Error\`
 
 \`\`\`typescript
-const loggerPlugin = (kernel) => {
-  kernel
-    .on('cli:init', () => console.log('CLI initialized'))
-    .on('command:start', (ctx) => console.log(\`Started: \${ctx.command.name}\`))
-    .on('command:end', (ctx) => console.log(\`Finished: \${ctx.command.name}\`))
-    .on('command:error', (ctx, err) => console.error(\`Error: \${err.message}\`));
+import type { CLIPlugin, CommandAfterEvent, CommandBeforeEvent } from '@oxog/cli';
+
+const loggerPlugin: CLIPlugin = {
+  name: 'event-logger',
+  version: '1.0.0',
+  install(kernel) {
+    kernel.on('command:before', (data) => {
+      console.log(\`Started: \${(data as CommandBeforeEvent).command.name}\`);
+    });
+    kernel.on('command:after', (data) => {
+      console.log(\`Finished: \${(data as CommandAfterEvent).command.name}\`);
+    });
+    kernel.on('error', (error) => {
+      console.error(\`Error: \${(error as Error).message}\`);
+    });
+  },
 };
 \`\`\`
 
-## Adding Commands
+\`kernel.on()\` returns an unsubscribe function. The kernel also offers \`emit(event, data)\`, \`off(event, handler?)\`, \`has(name)\`, \`get(name)\`, \`list()\` and \`getContext()\`.
+
+## Adding Context Utilities
+
+Built-in plugins provide \`spinner\`, \`logger\`, etc. by setting fields on the action context in \`command:before\`. Your plugin can do the same; \`ActionContext\` has no index signature, so read custom fields with a cast:
 
 \`\`\`typescript
-const commandsPlugin = (kernel) => {
-  kernel.registerCommand({
-    name: 'info',
-    description: 'Show CLI information',
-    action: () => {
-      console.log(kernel.getConfig());
-    }
-  });
-};
+import { cli, type ActionContext, type CLIPlugin, type CommandBeforeEvent } from '@oxog/cli';
+
+interface ApiClient {
+  get(path: string): Promise<string>;
+}
+
+type WithApi = ActionContext & { api: ApiClient };
+
+function apiPlugin(options: { baseUrl: string }): CLIPlugin {
+  return {
+    name: 'api',
+    version: '1.0.0',
+    install(kernel) {
+      kernel.on('command:before', (data) => {
+        const { context } = data as CommandBeforeEvent;
+        const api: ApiClient = { get: async (path) => \`GET \${options.baseUrl}\${path}\` };
+        (context as WithApi).api = api;
+      });
+    },
+  };
+}
+
+const app = cli('myapp').use(apiPlugin({ baseUrl: 'https://api.example.com' }));
+
+app.command('status').action(async (ctx) => {
+  console.log(await (ctx as WithApi).api.get('/status'));
+});
+
+app.run();
 \`\`\`
 
-## Configuration Plugin
-
-\`\`\`typescript
-const withConfig = (options) => (kernel) => {
-  // Validate options
-  if (!options.apiKey) {
-    throw new Error('API key required');
-  }
-
-  // Store config
-  kernel.setConfig('myPlugin', options);
-
-  // Setup based on config
-  kernel.use((context) => {
-    context.pluginData.myPlugin = createClient(options.apiKey);
-  });
-};
-
-app.use(withConfig({ apiKey: process.env.API_KEY }));
+\`\`\`bash
+$ myapp status
+GET https://api.example.com/status
 \`\`\`
 
-## Middleware Plugin
+## Plugin Dependencies
+
+List the names of plugins that must be initialized first. Registration order does not matter; missing or circular dependencies fail when the CLI starts.
 
 \`\`\`typescript
-const authPlugin = (kernel) => {
-  kernel.use(async (context, next) => {
-    if (context.command.name === 'deploy') {
-      const token = await getAuthToken();
-      if (!token) {
-        throw new Error('Authentication required');
-      }
-      context.authToken = token;
-    }
-    await next();
-  });
+import type { CLIPlugin } from '@oxog/cli';
+
+const auditPlugin: CLIPlugin = {
+  name: 'audit',
+  version: '1.0.0',
+  dependencies: ['logger'],
+  install() {},
 };
 \`\`\`
 
@@ -1179,21 +1788,30 @@ const authPlugin = (kernel) => {
 
 \`\`\`typescript
 // my-cli-plugin/src/index.ts
-import { CLIPlugin } from '@oxog/cli';
+import type { CLIPlugin } from '@oxog/cli';
 
 export interface Options {
   apiKey?: string;
   timeout?: number;
 }
 
-export const myPlugin = (options: Options = {}): CLIPlugin => {
-  return (kernel) => {
-    // Plugin implementation
+export function myPlugin(options: Options = {}): CLIPlugin {
+  return {
+    name: 'my-plugin',
+    version: '1.0.0',
+    install(kernel) {
+      kernel.on('command:before', () => {
+        // Plugin implementation, using options.apiKey / options.timeout
+        void options;
+      });
+    },
   };
-};
+}
 
 export default myPlugin;
 \`\`\`
+
+Declare \`@oxog/cli\` as a peer dependency of your plugin package.
 
 ## Next Steps
 
@@ -1202,13 +1820,20 @@ export default myPlugin;
 `;
 
 const errorHandlingContent =
-  String.raw`# Error Handling
+  `# Error Handling
 
-@oxog/cli provides comprehensive error handling capabilities.
+## How Errors Are Reported
 
-## Global Error Handler
+When a command fails, the CLI emits the \`error\` event and then:
 
-Set a global error handler for the entire CLI:
+- \`CLIError\` (and subclasses) - prints the message to stderr and exits with the error's \`exitCode\`
+- \`UnknownCommandError\` - additionally prints a "Did you mean ...?" suggestion when one is close enough
+- \`HelpRequestedExit\` / \`VersionRequestedExit\` - exit with code 0 after printing help or the version
+- any other error - prints \`Unexpected error: <message>\` and exits with code 1
+
+## CLIError
+
+Throw \`CLIError(message, code, exitCode = 1)\` for expected failures:
 
 \`\`\`typescript
 ` +
@@ -1216,89 +1841,86 @@ Set a global error handler for the entire CLI:
   `
 \`\`\`
 
-## CLIError
-
-Use the \`CLIError\` class for typed errors:
-
-\`\`\`typescript
-import { CLIError } from '@oxog/cli';
-
-app.command('deploy')
-  .action(({ options }) => {
-    if (!options.env) {
-      throw new CLIError(
-        'Environment is required',
-        'MISSING_ENV',
-        1
-      );
-    }
-
-    deploy(options.env);
-  });
+\`\`\`bash
+$ myapp process
+File path is required
+$ myapp process --file missing.txt
+File not found: missing.txt
 \`\`\`
 
-## Error Codes
+The two commands above exit with codes 2 and 3.
 
-Define custom error codes:
+## Built-in Error Classes
+
+All are exported from \`@oxog/cli\` and extend \`CLIError\`:
+
+- \`UnknownCommandError\` - unknown command or subcommand
+- \`MissingArgumentError\` - a required argument is missing
+- \`InvalidOptionError\` - an option value has the wrong type
+- \`UnknownOptionError\` - unknown option in \`strict\` mode
+- \`ValidationError\` - parsing or validation failed
+- \`ExitRequest\` - base class for clean exits (exit code 0), with \`HelpRequestedExit\` and \`VersionRequestedExit\`
+
+## Library Mode
+
+With \`exitOnError: false\` the CLI never calls \`process.exit()\`. Errors (and help/version exits) are re-thrown from \`runAsync()\` instead:
 
 \`\`\`typescript
-const ErrorCodes = {
-  VALIDATION_ERROR: 'VALIDATION_ERROR',
-  FILE_NOT_FOUND: 'FILE_NOT_FOUND',
-  NETWORK_ERROR: 'NETWORK_ERROR',
-  AUTH_FAILED: 'AUTH_FAILED'
+import { cli, CLIError, ExitRequest } from '@oxog/cli';
+
+const app = cli({ name: 'myapp', exitOnError: false });
+
+app.command('fail').action(() => {
+  throw new CLIError('Something went wrong', 'MY_ERROR', 4);
+});
+
+try {
+  await app.runAsync(['fail']);
+} catch (error) {
+  if (error instanceof ExitRequest) {
+    // --help or --version was handled
+  } else if (error instanceof CLIError) {
+    console.log(\`code=\${error.code} exitCode=\${error.exitCode}\`);
+  } else {
+    throw error;
+  }
+}
+\`\`\`
+
+\`\`\`bash
+$ node app.js
+Something went wrong
+code=MY_ERROR exitCode=4
+\`\`\`
+
+The message is still printed to stderr before the error is re-thrown.
+
+## Listening to Errors
+
+A plugin can observe every error through the \`error\` event, for example to send it to a logging service:
+
+\`\`\`typescript
+import type { CLIPlugin } from '@oxog/cli';
+
+const errorReporter: CLIPlugin = {
+  name: 'error-reporter',
+  version: '1.0.0',
+  install(kernel) {
+    kernel.on('error', (error) => {
+      // report (error as Error) somewhere
+      void error;
+    });
+  },
 };
-\`\`\`
 
-## Validation Errors
-
-\`\`\`typescript
-app.command('create')
-  .argument('<name>', 'Project name')
-  .action(({ args }) => {
-    if (!/^[a-z0-9-]+$/.test(args.name)) {
-      throw new CLIError(
-        'Project name must contain only lowercase letters, numbers, and hyphens',
-        ErrorCodes.VALIDATION_ERROR,
-        1
-      );
-    }
-  });
-\`\`\`
-
-## Async Error Handling
-
-\`\`\`typescript
-app.command('fetch')
-  .action(async () => {
-    try {
-      const data = await fetchData();
-      console.log(data);
-    } catch (error) {
-      throw new CLIError(
-        \`Failed to fetch: \${error.message}\`,
-        ErrorCodes.NETWORK_ERROR,
-        2
-      );
-    }
-  });
+app.use(errorReporter);
 \`\`\`
 
 ## Exit Codes
 
-Use proper exit codes:
-
-\`\`\`typescript
-// Success: 0 (default)
-// Error: 1
-// Specific errors: 2-127
-
-throw new CLIError(
-  'Database connection failed',
-  'DB_ERROR',
-  3  // Exit code 3
-);
-\`\`\`
+- \`0\` - success, help or version
+- \`1\` - default for \`CLIError\`, validation errors, unknown commands and unexpected errors
+- any other code - pass it as the third argument of \`CLIError\`
 
 ## Next Steps
 
@@ -1306,46 +1928,55 @@ throw new CLIError(
 - Explore [Testing](/docs/testing)
 `;
 
-const typeSafetyContent = String.raw`
-# Type Safety
+const typeSafetyContent =
+  `# Type Safety
 
-@oxog/cli provides end-to-end type safety for your CLI applications.
+@oxog/cli is written in TypeScript and ships complete declarations, so the whole API (builders, plugins, context utilities, events, errors) is typed. Parsed values, however, are only known at runtime.
 
-## Typed Arguments
+## Parsed Values Are unknown
 
-Arguments are automatically typed:
+The action context types \`args\` and \`options\` as \`Record<string, unknown>\`. Their names and types are not inferred from the \`.argument()\` and \`.option()\` strings, so narrow them before use:
 
 \`\`\`typescript
-app.command('greet')
+app
+  .command('greet')
   .argument('<name>', 'Who to greet')
-  .argument('[times]', 'Number of times', { default: 1 })
-  .action(({ args }) => {
-    // args.name: string
-    // args.times: number
-    console.log(\`Hello, \${args.name}!\`.repeat(args.times));
-  });
-\`\`\`
-
-## Typed Options
-
-Options maintain their types:
-
-\`\`\`typescript
-app.command('build')
-  .option('--verbose', 'Enable verbose logging')
-  .option('--port <number>', 'Port number', { default: 3000 })
-  .action(({ options }) => {
-    // options.verbose: boolean
-    // options.port: number
-    if (options.verbose) {
-      console.log(\`Listening on port \${options.port}\`);
+  .option('--times <number>', 'Number of times', { default: 1 })
+  .action(({ args, options }) => {
+    const name = String(args.name);
+    const times = Number(options.times);
+    for (let i = 0; i < times; i++) {
+      console.log(\`Hello, \${name}!\`);
     }
   });
 \`\`\`
 
-## Custom Types
+Template literals accept \`unknown\` values, so interpolating \`args.name\` into a string compiles without a conversion.
 
-Define custom argument types:
+## Typed Option Helpers
+
+A small typed accessor keeps actions readable:
+
+\`\`\`typescript
+import type { ActionContext } from '@oxog/cli';
+
+function stringOption(ctx: ActionContext, name: string): string | undefined {
+  const value = ctx.options[name];
+  return typeof value === 'string' ? value : undefined;
+}
+
+app
+  .command('build')
+  .option('--out <dir>', 'Output directory')
+  .action((ctx) => {
+    const out = stringOption(ctx, 'out') ?? 'dist';
+    console.log(out.toUpperCase());
+  });
+\`\`\`
+
+## Custom Types with coerce
+
+\`coerce\` turns the raw string into any value; the result is still \`unknown\` in the action, so pair it with a type guard:
 
 \`\`\`typescript
 interface Person {
@@ -1358,32 +1989,16 @@ const parsePerson = (value: string): Person => {
   return { name, age: Number(age) };
 };
 
-app.command('greet')
-  .argument('<person>', 'Person data (name,age)', {
-    coerce: parsePerson
-  })
-  .action(({ args }) => {
-    // args.person: Person
-    console.log(\`Hello \${args.person.name}, age \${args.person.age}\`);
-  });
-\`\`\`
+const isPerson = (value: unknown): value is Person =>
+  typeof value === 'object' && value !== null && 'name' in value && 'age' in value;
 
-## Type Guards
-
-Use type guards for validation:
-
-\`\`\`typescript
-const isPort = (value: number): value is number => {
-  return value > 0 && value < 65536;
-};
-
-app.command('serve')
-  .option('--port <number>', 'Port number', {
-    coerce: Number,
-    validate: (value) => isPort(value) || 'Invalid port number'
-  })
+app
+  .command('greet')
+  .option('--person <data>', 'Person data (name,age)', { coerce: parsePerson })
   .action(({ options }) => {
-    // options.port is guaranteed to be a valid port
+    if (isPerson(options.person)) {
+      console.log(\`Hello \${options.person.name}, age \${options.person.age}\`);
+    }
   });
 \`\`\`
 
@@ -1393,34 +2008,55 @@ app.command('serve')
 enum Format {
   JSON = 'json',
   YAML = 'yaml',
-  TOML = 'toml'
+  TOML = 'toml',
 }
 
-app.command('export')
+app
+  .command('export')
   .option('--format <type>', 'Output format', {
-  choices: Object.values(Format)
-})
-.action(({ options }) => {
-  // options.format: Format
-  console.log(\`Exporting as \${options.format}\`);
-});
+    choices: Object.values(Format),
+    default: Format.JSON,
+  })
+  .action(({ options }) => {
+    // choices are checked at runtime, so the cast is safe
+    const format = options.format as Format;
+    console.log(\`Exporting as \${format}\`);
+  });
 \`\`\`
 
-## Generics
+## Typed Events
 
-Use generics for reusable commands:
+The built-in \`Emitter\` is generic over an event map, and the CLI's own events are described by \`CLIEvents\`:
 
 \`\`\`typescript
-interface Config<T> {
-  data: T;
+import { createEmitter } from '@oxog/cli';
+
+type AppEvents = {
+  'build:done': { files: number };
+  'build:error': { message: string };
+};
+
+const events = createEmitter<AppEvents>();
+
+events.on('build:done', ({ files }) => console.log(\`\${files} files\`));
+events.on('build:*', (event, payload) => console.log(event, payload));
+
+events.emit('build:done', { files: 3 });
+\`\`\`
+
+## Utility Types
+
+These utility types are exported from \`@oxog/cli\`: \`MaybePromise\`, \`DeepPartial\`, \`DeepReadonly\`, \`DeepRequired\`, \`Prettify\`, \`NonEmptyArray\`, \`Nullable\`, \`Optional\`, \`JsonValue\`, \`JsonObject\`, \`JsonArray\`, \`JsonPrimitive\` and \`Unsubscribe\`.
+
+\`\`\`typescript
+import type { DeepPartial, MaybePromise } from '@oxog/cli';
+
+interface Settings {
+  server: { host: string; port: number };
 }
 
-function configCommand<T>(defaultValue: T) {
-  return app.command('config')
-    .action(({ args }: { args: { value?: Config<T> } }) => {
-      console.log(args.value?.data ?? defaultValue);
-    });
-}
+const overrides: DeepPartial<Settings> = { server: { port: 8080 } };
+const load = (): MaybePromise<Settings> => ({ server: { host: 'localhost', port: 3000 } });
 \`\`\`
 
 ## Next Steps
@@ -1429,142 +2065,130 @@ function configCommand<T>(defaultValue: T) {
 - Explore [Performance](/docs/performance)
 `;
 
-const testingContent = String.raw`
-# Testing
+const testingContent =
+  `# Testing
 
-@oxog/cli makes it easy to test your CLI applications.
+Create the app with \`exitOnError: false\` and call \`runAsync(argv)\` so tests can await the command and catch errors instead of the process exiting. The examples use [Vitest](https://vitest.dev); any test runner works.
 
 ## Unit Testing Commands
 
-Test individual command handlers:
+Build the CLI in a function so every test gets a fresh instance:
 
 \`\`\`typescript
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import { cli } from '@oxog/cli';
 
-describe('greet command', () => {
-  it('should greet the specified name', async () => {
-    let output = '';
-    const log = console.log;
-    console.log = (msg) => { output += msg; };
+function createApp() {
+  const app = cli({ name: 'test', exitOnError: false });
 
-    const app = cli('test')
-      .command('greet')
-        .argument('<name>')
-        .action(({ args }) => {
-          console.log(\`Hello, \${args.name}!\`);
-        });
-
-    await app.run(['greet', 'World']);
-
-    console.log = log;
-    expect(output).toBe('Hello, World!');
-  });
-});
-\`\`\`
-
-## Mocking Arguments and Options
-
-\`\`\`typescript
-it('should handle multiple greetings', async () => {
-  const app = cli('test')
+  app
     .command('greet')
-      .argument('<name>')
-      .argument('[times]', 'Times', { default: 1 })
-      .action(({ args }) => {
-        for (let i = 0; i < args.times; i++) {
-          console.log(\`Hello, \${args.name}!\`);
-        }
-      });
+    .argument('<name>')
+    .option('--times <number>', 'Times', { default: 1 })
+    .action(({ args, options }) => {
+      for (let i = 0; i < Number(options.times); i++) {
+        console.log(\`Hello, \${args.name}!\`);
+      }
+    });
 
-  await app.run(['greet', 'Alice', '3']);
-  // Should print 3 times
+  return app;
+}
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+describe('greet command', () => {
+  it('greets the specified name', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await createApp().runAsync(['greet', 'World']);
+
+    expect(log).toHaveBeenCalledWith('Hello, World!');
+  });
+
+  it('repeats the greeting', async () => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+
+    await createApp().runAsync(['greet', 'Alice', '--times', '3']);
+
+    expect(log).toHaveBeenCalledTimes(3);
+  });
 });
 \`\`\`
 
 ## Testing Error Cases
 
 \`\`\`typescript
-import { CLIError } from '@oxog/cli';
+import { it, expect, vi } from 'vitest';
+import { cli, CLIError, ValidationError } from '@oxog/cli';
 
-it('should throw error for missing file', async () => {
-  const app = cli('test')
+it('rejects a missing file option', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+
+  const app = cli({ name: 'test', exitOnError: false });
+  app
     .command('process')
-      .option('--file <path>', 'Input file')
-      .action(({ options }) => {
-        if (!options.file) {
-          throw new CLIError('File is required', 'MISSING_FILE', 1);
-        }
-      });
+    .option('--file <path>', 'Input file')
+    .action(({ options }) => {
+      if (!options.file) {
+        throw new CLIError('File is required', 'MISSING_FILE');
+      }
+    });
 
-  await expect(app.run(['process'])).rejects.toThrow('File is required');
+  await expect(app.runAsync(['process'])).rejects.toThrow('File is required');
+});
+
+it('reports parse errors as ValidationError', async () => {
+  vi.spyOn(console, 'error').mockImplementation(() => {});
+
+  const app = cli({ name: 'test', exitOnError: false });
+  app.command('greet').argument('<name>').action(() => {});
+
+  await expect(app.runAsync(['greet'])).rejects.toBeInstanceOf(ValidationError);
+});
+\`\`\`
+
+## Testing Help and Version
+
+Help and version are reported as \`ExitRequest\` errors in library mode:
+
+\`\`\`typescript
+import { it, expect, vi } from 'vitest';
+import { cli, HelpRequestedExit, VersionRequestedExit } from '@oxog/cli';
+
+it('prints the version', async () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+  const app = cli({ name: 'test', version: '1.2.3', exitOnError: false });
+
+  await expect(app.runAsync(['--version'])).rejects.toBeInstanceOf(VersionRequestedExit);
+  expect(log).toHaveBeenCalledWith('1.2.3');
+
+  await expect(app.runAsync(['--help'])).rejects.toBeInstanceOf(HelpRequestedExit);
 });
 \`\`\`
 
 ## Integration Testing
 
-Test the full CLI flow:
+Run the built CLI as a child process to test the real binary, including exit codes:
 
 \`\`\`typescript
-import { exec } from 'child_process';
-import { promisify } from 'util';
+import { describe, it, expect } from 'vitest';
+import { execFile } from 'node:child_process';
+import { promisify } from 'node:util';
 
-const execAsync = promisify(exec);
+const run = promisify(execFile);
 
 describe('CLI integration tests', () => {
-  it('should show help', async () => {
-    const { stdout } = await execAsync('node cli.js --help');
+  it('shows help', async () => {
+    const { stdout } = await run('node', ['dist/cli.js', '--help']);
     expect(stdout).toContain('Usage:');
     expect(stdout).toContain('Commands:');
   });
 
-  it('should run command', async () => {
-    const { stdout } = await execAsync('node cli.js greet World');
+  it('runs a command', async () => {
+    const { stdout } = await run('node', ['dist/cli.js', 'greet', 'World']);
     expect(stdout).toContain('Hello, World!');
-  });
-});
-\`\`\`
-
-## Testing Middleware
-
-\`\`\`typescript
-it('should log command execution time', async () => {
-  let duration = 0;
-
-  const app = cli('test')
-    .use((context) => {
-      const start = Date.now();
-      return () => {
-        duration = Date.now() - start;
-      };
-    })
-    .command('test')
-      .action(() => {});
-
-  await app.run(['test']);
-  expect(duration).toBeGreaterThan(0);
-});
-\`\`\`
-
-## Setup and Teardown
-
-\`\`\`typescript
-describe('CLI tests', () => {
-  let originalLog: typeof console.log;
-  let output: string[];
-
-  beforeEach(() => {
-    originalLog = console.log;
-    output = [];
-    console.log = (...args) => output.push(args.join(' '));
-  });
-
-  afterEach(() => {
-    console.log = originalLog;
-  });
-
-  it('should work', async () => {
-    // Your test here
   });
 });
 \`\`\`
@@ -1574,134 +2198,97 @@ describe('CLI tests', () => {
 - Learn about [Performance](/docs/performance)
 `;
 
-const performanceContent = String.raw`
-# Performance
+const performanceContent =
+  `# Performance
 
-@oxog/cli is designed for performance with zero runtime dependencies and minimal overhead.
+## Package Footprint
 
-## Benchmarks
-
-@oxog/cli is faster than popular alternatives:
-
-| CLI Framework | Startup Time | Memory Usage | Bundle Size |
-|--------------|--------------|--------------|-------------|
-| @oxog/cli     | 15ms         | 8MB          | 45KB        |
-| Commander.js | 25ms         | 15MB         | 80KB        |
-| Yargs        | 40ms         | 20MB         | 120KB       |
-| Oclif        | 50ms         | 25MB         | 200KB       |
+@oxog/cli has no runtime dependencies, so installing it adds a single package to \`node_modules\`. The 3.2.0 tarball is 113.9 kB (513.1 kB unpacked, 31 files), which includes ESM and CommonJS builds and type declarations for all four entry points. The package is marked \`sideEffects: false\`, so bundlers can drop the parts you do not import.
 
 ## Optimization Tips
 
 ### Lazy Loading
 
-Load plugins only when needed:
+Import heavy modules inside the action that needs them, so other commands start faster:
 
 \`\`\`typescript
-app.command('deploy')
-  .action(async () => {
-    const { deployPlugin } = await import('./deploy-plugin');
-    app.use(deployPlugin());
-  });
-\`\`\`
-
-### Command Aliases
-
-Use short aliases for frequently used commands:
-
-\`\`\`typescript
-app.command('install')
-  .alias('i')
-  .alias('add');
-\`\`\`
-
-### Efficient Parsing
-
-Arguments are parsed only once:
-
-\`\`\`typescript
-// ✅ Efficient - parsed once
-app.command('build')
-  .argument('<files...>', 'Files to build')
-  .action(({ args }) => {
-    args.files.forEach(build);
-  });
-
-// ❌ Inefficient - reparsed for each option
-\`\`\`
-
-### Async Operations
-
-Use parallel processing for independent operations:
-
-\`\`\`typescript
-app.command('deploy')
-  .action(async () => {
-    await Promise.all([
-      build(),
-      test(),
-      lint()
-    ]);
-  });
-\`\`\`
-
-## Memory Management
-
-### Cleanup Resources
-
-\`\`\`typescript
-app.use((context) => {
-  const resources = acquireResources();
-  return () => {
-    resources.cleanup();
-  };
+app.command('report').action(async () => {
+  const { createHash } = await import('node:crypto');
+  console.log(createHash('sha256').update('report').digest('hex'));
 });
 \`\`\`
 
-### Stream Processing
+### Register Only the Plugins You Use
 
-Process large files incrementally:
+Every plugin registers \`command:before\` handlers that run on each invocation. Skip the ones a CLI doesn't need.
+
+### Run Compiled JavaScript
+
+\`tsx\` is convenient during development, but compiling with \`tsc\` (or a bundler) and running the \`.js\` output avoids transpiling on every start.
+
+### Parallel Async Work
+
+Use \`Promise.all\` for independent operations:
 
 \`\`\`typescript
-import { createReadStream } from 'fs';
+const build = async () => {};
+const test = async () => {};
+const lint = async () => {};
 
-app.command('process')
-  .argument('<file>')
-  .action(({ args }) => {
-    const stream = createReadStream(args.file);
-    stream.on('data', (chunk) => {
-      processChunk(chunk);
-    });
+app.command('check').action(async () => {
+  await Promise.all([build(), test(), lint()]);
+});
+\`\`\`
+
+### Stream Large Files
+
+Process large files incrementally instead of reading them into memory:
+
+\`\`\`typescript
+import { createReadStream } from 'node:fs';
+
+app
+  .command('count')
+  .argument('<file>', 'File to read')
+  .action(async ({ args }) => {
+    let bytes = 0;
+    for await (const chunk of createReadStream(String(args.file))) {
+      bytes += (chunk as Buffer).length;
+    }
+    console.log(\`\${bytes} bytes\`);
   });
 \`\`\`
 
 ## Profiling
 
-Profile your CLI:
+Measure a command with a plugin around the \`command:before\` and \`command:after\` events:
 
 \`\`\`typescript
-app.use((context) => {
-  const start = process.cpuUsage();
-  return () => {
-    const usage = process.cpuUsage(start);
-    console.log(\`CPU: user=\${usage.user}µs, system=\${usage.system}µs\`);
-  };
-});
+import type { CLIPlugin } from '@oxog/cli';
+
+const profilePlugin: CLIPlugin = {
+  name: 'profile',
+  version: '1.0.0',
+  install(kernel) {
+    let start = process.cpuUsage();
+    kernel.on('command:before', () => {
+      start = process.cpuUsage();
+    });
+    kernel.on('command:after', () => {
+      const usage = process.cpuUsage(start);
+      console.log(\`CPU: user=\${usage.user}µs, system=\${usage.system}µs\`);
+    });
+  },
+};
+
+app.use(profilePlugin);
 \`\`\`
-
-## Best Practices
-
-1. **Minimize Dependencies**: Use only necessary plugins
-2. **Lazy Load**: Load code on-demand
-3. **Cache Results**: Cache expensive operations
-4. **Use Streams**: Process data incrementally
-5. **Profile First**: Measure before optimizing
 
 ## Next Steps
 
 - Explore [Plugins](/docs/plugins)
 - Learn about [Error Handling](/docs/error-handling)
 `;
-
 export function DocsPage() {
   return <DocsLayout content={docsContent} title="Introduction" />;
 }
@@ -1761,408 +2348,6 @@ export function CorePluginsPage() {
 export function CreatingPluginsPage() {
   return <DocsLayout content={creatingPluginsContent} title="Creating Plugins" />;
 }
-
-const optionalPluginsContent = String.raw`# Optional Plugins
-
-@oxog/cli provides a rich set of optional plugins that extend your CLI with powerful features.
-
-## Installation
-
-Optional plugins are included in the main package:
-
-\`\`\`typescript
-import { cli } from '@oxog/cli';
-import {
-  promptPlugin,
-  progressPlugin,
-  tablePlugin,
-  configPlugin,
-  completionPlugin,
-  colorPlugin,
-  spinnerPlugin,
-  loggerPlugin
-} from '@oxog/cli/plugins';
-\`\`\`
-
-## Prompt Plugin
-
-Interactive command-line prompts with 10 different prompt types:
-
-\`\`\`typescript
-import { promptPlugin } from '@oxog/cli/plugins';
-
-app.use(promptPlugin());
-
-app.command('init')
-  .action(async ({ prompt }) => {
-    // Text input
-    const name = await prompt.input({
-      message: 'Project name:',
-      default: 'my-project',
-      validate: (v) => v.length > 0 || 'Name is required'
-    });
-
-    // Password input (masked)
-    const token = await prompt.password({
-      message: 'API Token:',
-      mask: '*'
-    });
-
-    // Single selection
-    const framework = await prompt.select({
-      message: 'Choose framework:',
-      choices: [
-        { value: 'react', label: 'React', hint: 'Popular UI library' },
-        { value: 'vue', label: 'Vue', hint: 'Progressive framework' },
-        { value: 'svelte', label: 'Svelte', hint: 'Compiler-based' }
-      ]
-    });
-
-    // Multiple selection
-    const features = await prompt.multiselect({
-      message: 'Select features:',
-      choices: ['typescript', 'eslint', 'prettier', 'testing'],
-      required: true
-    });
-
-    // Confirmation
-    const confirm = await prompt.confirm({
-      message: 'Create project?',
-      default: true
-    });
-
-    // Number input
-    const port = await prompt.number({
-      message: 'Port:',
-      default: 3000,
-      min: 1,
-      max: 65535
-    });
-
-    // Autocomplete with search
-    const country = await prompt.autocomplete({
-      message: 'Select country:',
-      choices: ['USA', 'UK', 'Germany', 'France', 'Japan'],
-      limit: 5
-    });
-  });
-\`\`\`
-
-## Progress Plugin
-
-Progress bars with ETA and rate display:
-
-\`\`\`typescript
-import { progressPlugin } from '@oxog/cli/plugins';
-
-app.use(progressPlugin());
-
-app.command('download')
-  .action(async ({ progress }) => {
-    // Simple progress bar
-    const bar = progress.create({
-      total: 100,
-      format: 'Downloading [:bar] :percent :etas'
-    });
-
-    for (let i = 0; i <= 100; i++) {
-      await delay(50);
-      bar.update(i);
-    }
-    bar.stop();
-
-    // Multi-bar progress
-    const multi = progress.multi();
-    const bar1 = multi.create(100, 0, { task: 'Task 1' });
-    const bar2 = multi.create(100, 0, { task: 'Task 2' });
-
-    // Update independently
-    bar1.increment(10);
-    bar2.increment(20);
-
-    multi.stop();
-  });
-\`\`\`
-
-### Progress Options
-
-- **total**: Total value for progress
-- **format**: Custom format string with tokens
-- **barCompleteChar**: Character for completed portion (default: '█')
-- **barIncompleteChar**: Character for incomplete portion (default: '░')
-- **hideCursor**: Hide cursor during progress (default: true)
-- **clearOnComplete**: Clear bar when done (default: false)
-
-### Format Tokens
-
-- \`:bar\` - The progress bar
-- \`:percent\` - Percentage complete
-- \`:current\` - Current value
-- \`:total\` - Total value
-- \`:eta\` - Estimated time remaining
-- \`:etas\` - ETA in seconds
-- \`:elapsed\` - Elapsed time
-- \`:rate\` - Rate per second
-
-## Table Plugin
-
-Formatted table output with 6 border styles:
-
-\`\`\`typescript
-import { tablePlugin } from '@oxog/cli/plugins';
-
-app.use(tablePlugin());
-
-app.command('list')
-  .action(({ table }) => {
-    // Basic table
-    table.render([
-      { name: 'app-1', status: 'running', port: 3000 },
-      { name: 'app-2', status: 'stopped', port: 3001 },
-      { name: 'app-3', status: 'running', port: 3002 }
-    ]);
-
-    // Custom columns
-    table.render(data, {
-      columns: [
-        { key: 'name', header: 'Name', width: 20 },
-        { key: 'status', header: 'Status', align: 'center' },
-        { key: 'port', header: 'Port', align: 'right' }
-      ]
-    });
-
-    // Different border styles
-    table.render(data, { style: 'rounded' });
-    // Styles: 'simple', 'rounded', 'bold', 'double', 'ascii', 'none'
-  });
-\`\`\`
-
-### Table Options
-
-- **columns**: Column definitions with key, header, width, align
-- **style**: Border style (simple, rounded, bold, double, ascii, none)
-- **header**: Show/hide header row (default: true)
-- **padding**: Cell padding (default: 1)
-
-## Config Plugin
-
-Configuration file support for JSON, YAML, TOML, and .env files:
-
-\`\`\`typescript
-import { configPlugin } from '@oxog/cli/plugins';
-
-app.use(configPlugin({
-  name: 'myapp',           // Config file name (myapp.config.json, etc.)
-  searchPlaces: [          // Where to look for config
-    'myapp.config.json',
-    'myapp.config.yaml',
-    '.myapprc',
-    'package.json'
-  ],
-  defaults: {              // Default values
-    port: 3000,
-    host: 'localhost'
-  },
-  envPrefix: 'MYAPP'       // Environment variable prefix
-}));
-
-app.command('start')
-  .action(async ({ config }) => {
-    // Get single value with default
-    const port = config.get('port', 3000);
-
-    // Get nested value
-    const dbHost = config.get('database.host', 'localhost');
-
-    // Get all config
-    const allConfig = config.getAll();
-
-    // Check if key exists
-    if (config.has('apiKey')) {
-      // ...
-    }
-
-    // Set value (runtime only)
-    config.set('debug', true);
-
-    // Environment variables override config
-    // MYAPP_PORT=8080 will override config.port
-  });
-\`\`\`
-
-### Supported Formats
-
-- **JSON**: \`myapp.config.json\`, \`.myapprc\`
-- **YAML**: \`myapp.config.yaml\`, \`myapp.config.yml\`
-- **TOML**: \`myapp.config.toml\`
-- **ENV**: \`.env\`, \`.env.local\`
-
-## Completion Plugin
-
-Shell completion generation for bash, zsh, and fish:
-
-\`\`\`typescript
-import { completionPlugin } from '@oxog/cli/plugins';
-
-app.use(completionPlugin());
-
-// This automatically adds a 'completion' command:
-// myapp completion bash   - Output bash completion script
-// myapp completion zsh    - Output zsh completion script
-// myapp completion fish   - Output fish completion script
-\`\`\`
-
-### Installation
-
-\`\`\`bash
-# Bash
-myapp completion bash >> ~/.bashrc
-source ~/.bashrc
-
-# Zsh
-myapp completion zsh >> ~/.zshrc
-source ~/.zshrc
-
-# Fish
-myapp completion fish > ~/.config/fish/completions/myapp.fish
-\`\`\`
-
-### Custom Completions
-
-Add custom completions to your commands:
-
-\`\`\`typescript
-app.command('deploy')
-  .argument('<env>', 'Environment', {
-    complete: () => ['staging', 'production', 'development']
-  })
-  .option('--region <region>', 'AWS Region', {
-    complete: () => ['us-east-1', 'us-west-2', 'eu-west-1']
-  })
-  .action(({ args }) => {
-    console.log(\`Deploying to \${args.env}\`);
-  });
-\`\`\`
-
-## Color Plugin
-
-ANSI color utilities for terminal output, powered by @oxog/pigment:
-
-\`\`\`typescript
-import { colorPlugin } from '@oxog/cli/plugins';
-
-app.use(colorPlugin());
-
-app.command('status')
-  .action(({ color, pigment }) => {
-    // Legacy API (always available)
-    console.log(color.green('✓ Success'));
-    console.log(color.red('✗ Error'));
-    console.log(color.yellow('⚠ Warning'));
-    console.log(color.blue('ℹ Info'));
-    console.log(color.bold(color.cyan('Important')));
-
-    // Hex colors
-    console.log(color.hex('#ff6600', 'Orange text'));
-
-    // RGB colors
-    console.log(color.rgb(255, 100, 0, 'Custom color'));
-
-    // Background colors
-    console.log(color.bgRed(color.white('Error badge')));
-
-    // @oxog/pigment chainable API (if installed)
-    if (pigment) {
-      console.log(pigment.red.bold('Error!'));
-      console.log(pigment.green.italic('Success!'));
-      console.log(pigment.hex('#ff6600').bold('Custom color!'));
-    }
-  });
-\`\`\`
-
-### @oxog/pigment Integration
-
-When @oxog/pigment is installed as a peer dependency, the color plugin provides additional features:
-
-- **pigment**: Chainable API with proxy-based styling
-- **chalk**: Alias for pigment (Chalk-compatible)
-
-\`\`\`typescript
-// Install @oxog/pigment for enhanced color support
-npm install @oxog/pigment
-
-// Then use the chainable API
-app.command('demo')
-  .action(({ pigment }) => {
-    if (pigment) {
-      console.log(pigment.red.bold.underline('Styled text'));
-      console.log(pigment.bgBlue.white(' Badge '));
-    }
-  });
-\`\`\`
-
-## Spinner Plugin
-
-Elegant loading indicators:
-
-\`\`\`typescript
-import { spinnerPlugin } from '@oxog/cli/plugins';
-
-app.use(spinnerPlugin());
-
-app.command('install')
-  .action(async ({ spinner }) => {
-    const spin = spinner.create('Installing dependencies...');
-    spin.start();
-
-    try {
-      await installDeps();
-      spin.succeed('Dependencies installed!');
-    } catch (error) {
-      spin.fail('Installation failed');
-    }
-  });
-\`\`\`
-
-### Spinner Methods
-
-- **start(text?)**: Start spinning with optional text
-- **stop()**: Stop spinner
-- **succeed(text?)**: Stop with success mark (✓)
-- **fail(text?)**: Stop with failure mark (✗)
-- **warn(text?)**: Stop with warning mark (⚠)
-- **info(text?)**: Stop with info mark (ℹ)
-- **text**: Update spinner text
-
-## Logger Plugin
-
-Structured logging with levels:
-
-\`\`\`typescript
-import { loggerPlugin } from '@oxog/cli/plugins';
-
-app.use(loggerPlugin({ level: 'debug' }));
-
-app.command('build')
-  .action(({ logger }) => {
-    logger.debug('Starting build...');
-    logger.info('Building project');
-    logger.warn('Deprecated API detected');
-    logger.error('Build failed');
-
-    // With metadata
-    logger.info('Request completed', {
-      duration: 150,
-      status: 200
-    });
-  });
-\`\`\`
-
-## Next Steps
-
-- Learn [Creating Plugins](/docs/creating-plugins)
-- Explore [Core Plugins](/docs/core-plugins)
-`;
 
 export function OptionalPluginsPage() {
   return <DocsLayout content={optionalPluginsContent} title="Optional Plugins" />;

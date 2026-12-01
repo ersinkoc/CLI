@@ -1,9 +1,9 @@
 export const siteConfig = {
   name: '@oxog/cli',
-  description: 'Type-Safe CLI Framework with @oxog Ecosystem Integration',
-  url: 'https://oxog.dev',
+  description: 'Zero-dependency, type-safe CLI framework with a plugin architecture',
+  url: 'https://cli.oxog.dev',
   links: {
-    github: 'https://github.com/ersinkoc/cli',
+    github: 'https://github.com/ersinkoc/CLI',
     npm: 'https://www.npmjs.com/package/@oxog/cli',
   },
 };
@@ -91,8 +91,8 @@ export const apiNavigation = [
     items: [
       { title: 'ParsedArguments', href: '/api/parsed-arguments', id: 'parsed-arguments' },
       { title: 'ParsedOptions', href: '/api/parsed-options', id: 'parsed-options' },
-      { title: 'Coercer', href: '/api/coercer', id: 'coercer' },
-      { title: 'Validator', href: '/api/validator', id: 'validator' },
+      { title: 'coerce', href: '/api/coercer', id: 'coercer' },
+      { title: 'validate', href: '/api/validator', id: 'validator' },
     ],
   },
 ];
@@ -136,123 +136,87 @@ export const examplesNavigation = [
 ];
 
 export const codeExamples = {
-  quickStart: String.raw`import { cli } from '@oxog/cli';
+  quickStart: `import { cli } from '@oxog/cli';
 
-const app = cli('myapp')
-  .version('1.0.0')
-  .description('My awesome CLI application')
+const app = cli('myapp').version('1.0.0').describe('My awesome CLI application');
+
+app
   .command('greet')
-    .description('Greet someone')
-    .argument('<name>', 'Name to greet')
-    .option('--loud', 'Greet loudly')
-    .action(({ args, options }) => {
-      const message = \`Hello, \${args.name}!\`;
-      console.log(options.loud ? message.toUpperCase() : message);
-    });
+  .describe('Greet someone')
+  .argument('<name>', 'Name to greet')
+  .option('--loud', 'Greet loudly')
+  .action(({ args, options }) => {
+    const message = \`Hello, \${args.name}!\`;
+    console.log(options.loud ? message.toUpperCase() : message);
+  });
 
 app.run();`,
 
-  fluentApi: String.raw`import { cli } from '@oxog/cli';
+  fluentApi: `import { cli } from '@oxog/cli';
 
 // Fluent Builder API - chain methods
 const app = cli('myapp')
   .version('1.0.0')
-  .description('My CLI Application')
-
-  // Add global option
+  .describe('My CLI Application')
+  // Global options
   .option('--verbose', 'Enable verbose logging')
-  .option('--config <path>', 'Config file path')
+  .option('--config <path>', 'Config file path');
 
-  // Add commands
+app
   .command('build')
-    .description('Build the project')
-    .option('--watch', 'Watch for changes')
-    .option('--output <dir>', 'Output directory', { default: 'dist' })
-    .action(async ({ options }) => {
-      if (options.watch) {
-        console.log('Building in watch mode...');
-      } else {
-        console.log(\`Building to \${options.output}...\`);
-      }
-    })
+  .describe('Build the project')
+  .option('--watch', 'Watch for changes')
+  .option('--output <dir>', 'Output directory', { default: 'dist' })
+  .action(({ options }) => {
+    if (options.watch) {
+      console.log('Building in watch mode...');
+    } else {
+      console.log(\`Building to \${options.output}...\`);
+    }
+  });
 
+app
   .command('serve')
-    .description('Start development server')
-    .argument('[port]', 'Port number', { default: 3000 })
-    .action(({ args }) => {
-      console.log(\`Server running on port \${args.port}\`);
-    });
+  .describe('Start development server')
+  .option('-p, --port <number>', 'Port number', { default: 3000 })
+  .action(({ options }) => {
+    console.log(\`Server running on port \${options.port}\`);
+  });
 
 app.run();`,
 
-  decoratorApi: String.raw`import { CLI, Command, Option, Argument } from '@oxog/cli';
-
-@CLI({
-  name: 'myapp',
-  version: '1.0.0',
-  description: 'My CLI Application'
-})
-class MyCLI {
-  @Command({ description: 'Build the project' })
-  build(
-    @Argument('<pattern>', 'File pattern') pattern: string,
-    @Option('--watch', 'Watch mode') watch: boolean
-  ) {
-    console.log(\`Building \${pattern}...\`);
-    if (watch) {
-      console.log('Watch mode enabled');
-    }
-  }
-
-  @Command({ description: 'Run tests' })
-  test(
-    @Option('--coverage', 'Generate coverage') coverage: boolean,
-    @Option('--filter <pattern>', 'Filter tests') filter?: string
-  ) {
-    console.log('Running tests...');
-    if (coverage) console.log('Coverage enabled');
-    if (filter) console.log(\`Filter: \${filter}\`);
-  }
-
-  run() {
-    // Auto-runs by decorator
-  }
-}
-
-new MyCLI();`,
-
-  configApi: String.raw`import { cli } from '@oxog/cli';
+  configApi: `import { cli } from '@oxog/cli';
 
 // Object Config API
 const app = cli({
   name: 'myapp',
   version: '1.0.0',
   description: 'My CLI Application',
-  options: [
-    { flags: '--verbose', description: 'Enable verbose logging' },
-    { flags: '--config <path>', description: 'Config file path' },
-  ],
+  options: {
+    verbose: { type: 'boolean', alias: 'v', description: 'Enable verbose logging' },
+  },
   commands: {
     build: {
       description: 'Build the project',
-      options: [
-        { flags: '--watch', description: 'Watch for changes' },
-        { flags: '--output <dir>', description: 'Output directory', default: 'dist' },
-      ],
-      action: async ({ options }) => {
+      options: {
+        watch: { type: 'boolean', description: 'Watch for changes' },
+        output: { type: 'string', alias: 'o', default: 'dist', description: 'Output directory' },
+      },
+      action: ({ options }) => {
         console.log(\`Building to \${options.output}...\`);
       },
     },
     deploy: {
-      description: 'Deploy to production',
-      arguments: [
-        { name: '<environment>', description: 'Deployment environment' },
-      ],
-      options: [
-        { flags: '--force', description: 'Force deployment' },
-      ],
-      action: async ({ args, options }) => {
-        console.log(\`Deploying to \${args.environment}...\`);
+      description: 'Deploy to an environment',
+      aliases: ['d'],
+      arguments: {
+        environment: { type: 'string', required: true, description: 'Deployment environment' },
+      },
+      options: {
+        force: { type: 'boolean', description: 'Force deployment' },
+      },
+      action: ({ args, options }) => {
+        console.log(\`Deploying to \${args.environment}\${options.force ? ' (forced)' : ''}...\`);
       },
     },
   },
@@ -260,182 +224,84 @@ const app = cli({
 
 app.run();`,
 
-  subcommands: String.raw`import { cli } from '@oxog/cli';
+  decoratorApi: `import { CLI, Command, Argument, Option, CLIApplication } from '@oxog/cli/decorator';
 
-const app = cli('docker')
-  .version('1.0.0')
-  .description('Container management CLI')
-
-  // Container subcommands
-  .command('container')
-    .description('Manage containers')
-    .command('ls')
-      .description('List containers')
-      .option('--all', 'Show all containers')
-      .action(({ options }) => {
-        console.log(options.all ? 'Listing all containers...' : 'Listing running containers...');
-      })
-
-    .command('stop')
-      .description('Stop a container')
-      .argument('<id>', 'Container ID')
-      .action(({ args }) => {
-        console.log(\`Stopping container \${args.id}...\`);
-      })
-
-  // Image subcommands
-  .command('image')
-    .description('Manage images')
-    .command('build')
-      .description('Build an image')
-      .argument('<path>', 'Dockerfile path')
-      .option('--tag <name>', 'Image tag')
-      .action(({ args, options }) => {
-        console.log(\`Building image from \${args.path}...\`);
-        if (options.tag) console.log(\`Tag: \${options.tag}\`);
-      })
-
-    .command('push')
-      .description('Push image to registry')
-      .argument('<name>', 'Image name')
-      .action(({ args }) => {
-        console.log(\`Pushing \${args.name}...\`);
-      });
-
-app.run();`,
-
-  middleware: String.raw`import { cli } from '@oxog/cli';
-
-const app = cli('myapp')
-  .version('1.0.0')
-
-// Global middleware - runs before all commands
-.use((context) => {
-  const start = Date.now();
-  context.startTime = start;
-
-  console.log(\`[INFO] Starting command: \${context.command.name}\`);
-
-  // Continue to next middleware/handler
-  return () => {
-    const duration = Date.now() - start;
-    console.log(\`[INFO] Command completed in \${duration}ms\`);
-  };
+@CLI({
+  name: 'myapp',
+  version: '1.0.0',
+  description: 'My CLI Application',
 })
+class MyCLI extends CLIApplication {
+  @Command('build', { description: 'Build the project' })
+  build(
+    @Argument('pattern', { description: 'File pattern' }) pattern: string,
+    @Option('watch', { type: 'boolean', alias: 'w', description: 'Watch mode' }) watch?: boolean
+  ) {
+    console.log(\`Building \${pattern}...\`);
+    if (watch) {
+      console.log('Watch mode enabled');
+    }
+  }
+
+  @Command('test', { description: 'Run tests' })
+  test(
+    @Option('coverage', { type: 'boolean', description: 'Generate coverage' }) coverage?: boolean,
+    @Option('filter', { type: 'string', description: 'Filter tests' }) filter?: string
+  ) {
+    console.log('Running tests...');
+    if (coverage) console.log('Coverage enabled');
+    if (filter) console.log(\`Filter: \${filter}\`);
+  }
+}
+
+new MyCLI().run();`,
+
+  middleware: `import { cli, CLIError } from '@oxog/cli';
+import { middlewarePlugin } from '@oxog/cli/plugins';
+
+const app = cli('myapp').version('1.0.0').use(middlewarePlugin());
+
+// Global middleware - runs before every command (needs middlewarePlugin)
+app.middleware(async (ctx, next) => {
+  console.log(\`[INFO] Running: \${ctx.command.name}\`);
+  await next();
+});
 
 // Command-specific middleware
-.command('deploy')
-  .description('Deploy application')
-  .use((context) => {
-    // Check if user is authenticated
-    if (!context.options.token) {
-      console.error('Error: Authentication required');
-      process.exit(1);
-    }
-  })
+app
+  .command('deploy')
+  .describe('Deploy application')
   .option('--token <key>', 'Auth token')
-  .action(({ args }) => {
+  .use(async (ctx, next) => {
+    if (!ctx.options.token) {
+      throw new CLIError('Authentication required', 'AUTH_REQUIRED');
+    }
+    await next();
+  })
+  .action(() => {
     console.log('Deploying...');
   });
 
 app.run();`,
 
-  plugins: String.raw`import { cli, prompt, spinner, table } from '@oxog/cli';
+  errorHandling: `import { existsSync } from 'node:fs';
+import { cli, CLIError } from '@oxog/cli';
 
-const app = cli('myapp')
-  .version('1.0.0')
+const app = cli('myapp').version('1.0.0');
 
-// Use built-in plugins
-.use(prompt())
-.use(spinner())
-.use(table())
-
-.command('init')
-  .description('Initialize project')
-  .action(async () => {
-    // Prompt plugin provides interactive input
-    const projectName = await prompt.input({
-      message: 'Project name:',
-      default: 'my-project',
-    });
-
-    const framework = await prompt.select({
-      message: 'Choose framework:',
-      choices: [
-        { value: 'react', label: 'React' },
-        { value: 'vue', label: 'Vue' },
-        { value: 'svelte', label: 'Svelte' },
-      ],
-    });
-
-    // Spinner plugin provides loading indicators
-    const spin = spinner();
-    spin.start('Creating project...');
-
-    await createProject(projectName, framework);
-
-    spin.succeed(\`Project \${projectName} created!\`);
-  })
-
-.command('list')
-  .description('List resources')
-  .action(() => {
-    // Table plugin provides formatted output
-    table([
-      { name: 'app-1', status: 'running', port: 3000 },
-      { name: 'app-2', status: 'stopped', port: 3001 },
-      { name: 'app-3', status: 'running', port: 3002 },
-    ], {
-      columns: ['name', 'status', 'port'],
-    });
-  });
-
-app.run();`,
-
-  errorHandling: String.raw`import { cli, CLIError } from '@oxog/cli';
-
-const app = cli('myapp')
-  .version('1.0.0')
-
-// Global error handler
-.setErrorHandler((error, context) => {
-  console.error('\n' + '='.repeat(50));
-  console.error(\`Error: \${error.message}\`);
-
-  if (error.code === 'VALIDATION_ERROR') {
-    console.error('\nValidation failed:');
-    console.error(\`  - \${error.details}\`);
-  }
-
-  if (context.options.verbose) {
-    console.error('\nStack trace:');
-    console.error(error.stack);
-  }
-
-  console.error('='.repeat(50) + '\n');
-  process.exit(error.exitCode || 1);
-})
-
-.command('process')
+app
+  .command('process')
   .option('--file <path>', 'Input file')
   .action(({ options }) => {
-    if (!options.file) {
-      throw new CLIError(
-        'File path is required',
-        'MISSING_FILE',
-        1
-      );
+    if (typeof options.file !== 'string') {
+      throw new CLIError('File path is required', 'MISSING_FILE', 2);
     }
 
-    if (!fs.existsSync(options.file)) {
-      throw new CLIError(
-        \`File not found: \${options.file}\`,
-        'FILE_NOT_FOUND',
-        2
-      );
+    if (!existsSync(options.file)) {
+      throw new CLIError(\`File not found: \${options.file}\`, 'FILE_NOT_FOUND', 3);
     }
 
-    processFile(options.file);
+    console.log(\`Processing \${options.file}...\`);
   });
 
 app.run();`,

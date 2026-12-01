@@ -71,7 +71,7 @@ export function Header({ onMobileMenuToggle }: HeaderProps) {
         {/* Right side - Actions */}
         <div className="flex items-center gap-2">
           <a
-            href="https://github.com/ersinkoc/cli"
+            href="https://github.com/ersinkoc/CLI"
             target="_blank"
             rel="noopener noreferrer"
             className="hidden sm:flex items-center gap-2 px-4 py-2 rounded-md text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-accent transition-colors"

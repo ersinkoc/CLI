@@ -8,21 +8,21 @@ export function Home() {
   const features = [
     {
       icon: Zap,
-      title: '@oxog Ecosystem',
+      title: 'Zero Dependencies',
       description:
-        'Built on the @oxog ecosystem with optional peer dependencies. Use @oxog/emitter, @oxog/pigment, @oxog/plugin for enhanced functionality.',
+        'No runtime or peer dependencies. Parser, plugin kernel, event emitter, colors, prompts, spinners, progress bars and tables are built in.',
     },
     {
       icon: Shield,
       title: 'Type-Safe',
       description:
-        'Full TypeScript support with end-to-end type inference. Catch errors at compile time, not runtime.',
+        'Written in TypeScript with complete declarations for ESM and CommonJS. Builders, plugins, events and errors are fully typed.',
     },
     {
       icon: Puzzle,
       title: 'Plugin System',
       description:
-        'Micro-kernel architecture with a powerful plugin system. Extend functionality with ease.',
+        'Micro-kernel with lifecycle events and plugin dependency ordering. Nine optional plugins ship with the package.',
     },
   ];
 
@@ -34,9 +34,9 @@ export function Home() {
         <div className="container relative px-4 py-24 sm:px-6 lg:px-8">
           <div className="mx-auto max-w-4xl text-center">
             <div className="mb-6 inline-flex items-center rounded-full border bg-primary/10 px-4 py-1.5 text-sm">
-              <span className="font-semibold text-primary">v2.0.1</span>
+              <span className="font-semibold text-primary">v3.2.0</span>
               <span className="mx-2 text-muted-foreground">·</span>
-              <span className="text-muted-foreground">@oxog Ecosystem</span>
+              <span className="text-muted-foreground">Zero Dependencies</span>
             </div>
 
             <h1 className="text-4xl font-bold tracking-tight sm:text-6xl lg:text-7xl">
@@ -47,8 +47,8 @@ export function Home() {
             </h1>
 
             <p className="mt-6 text-lg leading-8 text-muted-foreground sm:text-xl">
-              Type-safe commands, beautiful output, and plugin architecture. The only CLI library
-              you'll ever need for building professional command-line tools.
+              Typed commands, a plugin architecture and built-in output helpers for building
+              command-line tools in TypeScript, with zero runtime dependencies.
             </p>
 
             <div className="mt-10 flex flex-col sm:flex-row items-center justify-center gap-4">
@@ -59,7 +59,7 @@ export function Home() {
                 </Button>
               </Link>
               <Button size="lg" variant="outline" asChild>
-                <a href="https://github.com/ersinkoc/cli" target="_blank" rel="noopener noreferrer">
+                <a href="https://github.com/ersinkoc/CLI" target="_blank" rel="noopener noreferrer">
                   <Github className="mr-2 h-4 w-4" />
                   GitHub
                 </a>
@@ -100,7 +100,7 @@ export function Home() {
           <div className="mx-auto max-w-4xl">
             <h2 className="text-3xl font-bold tracking-tight text-center">Why @oxog/cli?</h2>
             <p className="mt-4 text-center text-lg text-muted-foreground">
-              Built for developers who value simplicity, type safety, and performance.
+              Built for developers who value simplicity, type safety and a small footprint.
             </p>
 
             <div className="mt-16 grid gap-8 sm:grid-cols-2 lg:grid-cols-3">
@@ -213,7 +213,7 @@ export function Home() {
             </p>
             <div className="flex items-center gap-4">
               <a
-                href="https://github.com/ersinkoc/cli"
+                href="https://github.com/ersinkoc/CLI"
                 target="_blank"
                 rel="noopener noreferrer"
                 className="text-sm text-muted-foreground hover:text-foreground"
