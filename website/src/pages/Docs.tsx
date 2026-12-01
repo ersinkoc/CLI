@@ -828,16 +828,11 @@ const build = app
   .option('--watch'); // CommandBuilder for "build"
 
 build.command('docs'); // CommandBuilder for the nested "build docs"
-build.parent(); // the CLI app
-
-build
-  .command('api') // CommandBuilder for "build api"
-  .action(() => {})
-  .parent() // back to the "build" builder
-  .command('site'); // adds "build site"
+build.command('api'); // another subcommand: "build api"
+build.parent(); // returns the CLI app
 \`\`\`
 
-Calling \`.command()\` on a builder creates a subcommand, not a sibling. \`.parent()\` returns the builder of the parent command for a nested command, and the CLI app for a top-level command.
+Calling \`.command()\` on a builder creates a subcommand, not a sibling. \`.parent()\` returns the CLI app, also for nested commands; to add a sibling subcommand, call \`.command()\` on the group builder you kept a reference to (\`build\` above).
 
 ## Configuration Flow
 
@@ -2289,7 +2284,7 @@ const performanceContent =
 
 ## Package Footprint
 
-@oxog/cli has no runtime dependencies, so installing it adds a single package to \`node_modules\`. The 3.2.1 tarball is 118.8 kB (531.7 kB unpacked, 31 files), which includes ESM and CommonJS builds and type declarations for all four entry points. The package is marked \`sideEffects: false\`, so bundlers can drop the parts you do not import.
+@oxog/cli has no runtime dependencies, so installing it adds a single package to \`node_modules\`. The 3.2.1 tarball is 119.0 kB (531.3 kB unpacked, 31 files), which includes ESM and CommonJS builds and type declarations for all four entry points. The package is marked \`sideEffects: false\`, so bundlers can drop the parts you do not import.
 
 ## Optimization Tips
 

@@ -155,7 +155,7 @@ export class CLIImplementation implements CLI {
   command(name: string): CommandBuilder {
     const cmd = this.root.addCommand(name);
     this.commands.set(name, cmd);
-    return new CommandBuilderImpl<CLI>(this, cmd, this);
+    return new CommandBuilderImpl(this, cmd);
   }
 
   option(flags: string, desc?: string, opts?: Partial<OptionDef>): this {
@@ -567,15 +567,13 @@ export class CLIImplementation implements CLI {
 /**
  * Command builder implementation
  */
-class CommandBuilderImpl<TParent = CLI> implements CommandBuilder<TParent> {
+class CommandBuilderImpl implements CommandBuilder {
   private cli: CLIImplementation;
   readonly _command: Command;
-  private readonly _parent: TParent;
 
-  constructor(cli: CLIImplementation, command: Command, parent: TParent) {
+  constructor(cli: CLIImplementation, command: Command) {
     this.cli = cli;
     this._command = command;
-    this._parent = parent;
   }
 
   description(description: string): this {
@@ -614,18 +612,18 @@ class CommandBuilderImpl<TParent = CLI> implements CommandBuilder<TParent> {
     return this;
   }
 
-  command(name: string): CommandBuilder<CommandBuilder<TParent>> {
+  command(name: string): CommandBuilder {
     return this.addCommand(name);
   }
 
-  addCommand(name: string): CommandBuilder<CommandBuilder<TParent>> {
+  addCommand(name: string): CommandBuilder {
     const cmd = this._command.addCommand(name);
     // Don't add to cli.commands - subcommands are stored in parent command's commands map
-    return new CommandBuilderImpl<CommandBuilder<TParent>>(this.cli, cmd, this);
+    return new CommandBuilderImpl(this.cli, cmd);
   }
 
-  parent(): TParent {
-    return this._parent;
+  parent(): CLI {
+    return this.cli;
   }
 }
 

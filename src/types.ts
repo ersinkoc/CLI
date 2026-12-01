@@ -801,11 +801,8 @@ export interface Command {
 
 /**
  * Command builder interface for fluent API
- *
- * @typeParam TParent - What `parent()` returns: the CLI for top-level commands,
- *   the parent command's builder for nested commands.
  */
-export interface CommandBuilder<TParent = CLI> {
+export interface CommandBuilder {
   /**
    * Set description
    * @param description - Command description
@@ -855,19 +852,20 @@ export interface CommandBuilder<TParent = CLI> {
    * Add a subcommand
    * @param name - Command name
    */
-  addCommand(name: string): CommandBuilder<CommandBuilder<TParent>>;
+  addCommand(name: string): CommandBuilder;
 
   /**
    * Add a subcommand (alias for addCommand)
    * @param name - Command name
    */
-  command(name: string): CommandBuilder<CommandBuilder<TParent>>;
+  command(name: string): CommandBuilder;
 
   /**
-   * Navigate to the parent: the parent command's builder for a nested command,
-   * or the CLI for a top-level command.
+   * Return the CLI app, for both top-level and nested commands.
+   * To add a sibling subcommand, call `.command()` on the parent command's
+   * builder you kept a reference to.
    */
-  parent(): TParent;
+  parent(): CLI;
 }
 
 /**

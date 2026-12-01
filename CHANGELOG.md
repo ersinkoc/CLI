@@ -39,11 +39,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   failed with `Unexpected error: stdin.setRawMode is not a function`. They now fail
   with a `CLIError` (code `PROMPT_NOT_TTY`):
   `Cannot prompt "Name?": stdin is not an interactive terminal (TTY)`.
-- **`CommandBuilder.parent()`** always returned the CLI. For a nested command it now
-  returns the parent command's builder, as documented, so
-  `db.command('migrate').action(...).parent().command('seed')` adds `db seed` instead
-  of a top-level `seed`. `CommandBuilder` has a type parameter for the parent
-  (`CommandBuilder<TParent = CLI>`); top-level builders still return the CLI.
+- **`CommandBuilder.parent()` doc comment** said it navigates to the parent command;
+  it returns the CLI app (for nested commands too), which is unchanged. To add a
+  sibling subcommand, call `.command()` on the group's builder.
 - **Types:** `ActionContext.progress` now has `multi()` and `ActionContext.table` has
   `create()` (both were provided at runtime but failed to type-check with TS2339).
   The progress and table option types gained the options the plugins accept

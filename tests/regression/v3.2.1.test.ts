@@ -2,7 +2,8 @@
  * Regression tests for defects fixed in 3.2.1.
  *
  * Every test here failed against 3.2.0 (at runtime, or in `npm run typecheck`
- * for the type-level assertions).
+ * for the type-level assertions), except the last block, which pins the
+ * documented `CommandBuilder.parent()` behaviour that 3.2.1 keeps.
  */
 
 import { describe, it, expect, expectTypeOf, afterEach, vi } from 'vitest';
@@ -17,7 +18,6 @@ import type {
   ActionContext,
   CLI,
   CLIEvents,
-  CommandBuilder,
   HelpContext,
   MultiProgressBar,
   TableInstance,
@@ -361,18 +361,18 @@ describe('promptPlugin() without a TTY on stdin', () => {
   });
 });
 
-describe('CommandBuilder.parent()', () => {
-  it('returns the parent command builder for nested commands', () => {
+describe('CommandBuilder.parent() (unchanged, documented behaviour)', () => {
+  it('returns the CLI app for top-level and nested commands', () => {
     const app = cli({ name: 'x' });
     const db = app.command('db');
     const migrate = db.command('migrate');
     expect(db.parent()).toBe(app);
-    expect(migrate.parent()).toBe(db);
+    expect(migrate.parent()).toBe(app);
     expectTypeOf(db.parent()).toEqualTypeOf<CLI>();
-    expectTypeOf(migrate.parent()).toEqualTypeOf<CommandBuilder<CLI>>();
+    expectTypeOf(migrate.parent()).toEqualTypeOf<CLI>();
 
-    migrate.parent().command('seed');
-    expect(app.commands.get('db')?.commands.has('seed')).toBe(true);
-    expect(app.commands.has('seed')).toBe(false);
+    // A sibling subcommand is added through the group builder
+    db.command('seed');
+    expect([...(app.commands.get('db')?.commands.keys() ?? [])]).toEqual(['migrate', 'seed']);
   });
 });

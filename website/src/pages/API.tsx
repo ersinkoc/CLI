@@ -240,7 +240,7 @@ console.log(get?.name, get?.description); // get Read a value`,
 - \`action(handler: ActionHandler)\` - set the action handler
 - \`use(middleware: Middleware)\` - add command middleware
 - \`command(name: string): CommandBuilder\` - add a subcommand (same as \`addCommand\`) and return its builder
-- \`parent()\` - the parent: the CLI app for a top-level command, the parent command's builder for a nested command (\`CommandBuilder<TParent = CLI>\`)`,
+- \`parent(): CLI\` - return the CLI app (also for nested commands; to add a sibling subcommand, call \`.command()\` on the group builder)`,
     code: `import { cli } from '@oxog/cli';
 
 const app = cli('myapp');

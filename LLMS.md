@@ -336,17 +336,19 @@ app
 
 #### `.addCommand(name: string): CommandBuilder`
 
-Add a nested subcommand.
+Add a nested subcommand. Keep a reference to the group builder to add several
+subcommands; `.parent()` returns the CLI app, not the parent command.
 
 ```typescript
-app
-  .command('config')
-  .describe('Configuration commands')
+const configCmd = app.command('config').describe('Configuration commands');
+
+configCmd
   .addCommand('get')
   .describe('Get a config value')
   .argument('<key>', 'Config key')
-  .action(({ args }) => console.log(config[args.key]))
-  .parent()
+  .action(({ args }) => console.log(config[args.key]));
+
+configCmd
   .addCommand('set')
   .describe('Set a config value')
   .argument('<key>', 'Config key')
@@ -1309,20 +1311,19 @@ const app = cli('myapp')
 
 ### Q: How do I create subcommands?
 
-**A:** Use `.addCommand()` on a parent command:
+**A:** Use `.addCommand()` (or `.command()`) on the parent command's builder. Keep a
+reference to it; `.parent()` returns the CLI app:
 
 ```typescript
-app
-  .command('db')
-  .addCommand('migrate')
-  .action(() => {
-    /* migrate */
-  })
-  .parent()
-  .addCommand('seed')
-  .action(() => {
-    /* seed */
-  });
+const db = app.command('db');
+
+db.addCommand('migrate').action(() => {
+  /* migrate */
+});
+
+db.addCommand('seed').action(() => {
+  /* seed */
+});
 ```
 
 ### Q: How do I validate option values?
