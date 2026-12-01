@@ -9,8 +9,7 @@ export default defineConfig({
     coverage: {
       provider: 'v8',
       reporter: ['text', 'json', 'html'],
-      // Only cover files that are actually executed by tests
-      all: false,
+      // No `include`: vitest 4 then only reports files executed by tests (former `all: false`)
       exclude: [
         'node_modules/',
         'tests/',
