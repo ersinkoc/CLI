@@ -33,6 +33,7 @@ function captureLog(): { lines: () => string; restore: () => void } {
   });
   return {
     // Strip ANSI colors so assertions do not depend on the terminal
+    // eslint-disable-next-line no-control-regex -- strips ANSI escape sequences
     lines: () => out.join('\n').replace(/\x1b\[[0-9;]*m/g, ''),
     restore: () => {
       log.mockRestore();

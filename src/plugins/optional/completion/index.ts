@@ -239,7 +239,7 @@ export function completionPlugin(options: CompletionPluginOptions = {}): CLIPlug
 
     install(kernel: CLIKernel) {
       // Add completion utilities to context
-      kernel.on('command:before', async (data: unknown) => {
+      kernel.on('command:before', (data: unknown) => {
         const { context } = data as CommandBeforeEvent;
         const app = context.app;
 

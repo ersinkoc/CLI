@@ -163,6 +163,7 @@ const BORDERS: Record<
  * Get visible string length (excluding ANSI codes)
  */
 function visibleLength(str: string): number {
+  // eslint-disable-next-line no-control-regex -- matches ANSI escape sequences
   return str.replace(/\x1b\[[0-9;]*m/g, '').length;
 }
 
@@ -180,10 +181,11 @@ function pad(str: string, width: number, align: Alignment = 'left'): string {
       return str + ' '.repeat(diff);
     case 'right':
       return ' '.repeat(diff) + str;
-    case 'center':
+    case 'center': {
       const left = Math.floor(diff / 2);
       const right = diff - left;
       return ' '.repeat(left) + str + ' '.repeat(right);
+    }
   }
 }
 
@@ -292,7 +294,7 @@ export class Table {
 
     // Data rows
     for (let i = 0; i < this.data.length; i++) {
-      const row = this.data[i];
+      const row = this.data[i]!;
       const cells = this.columns.map((col) => {
         let value = row[col.key];
 
@@ -300,6 +302,7 @@ export class Table {
         if (col.format) {
           value = col.format(value, row);
         } else {
+          // eslint-disable-next-line @typescript-eslint/no-base-to-string -- cells are stringified as-is (format() customises them)
           value = String(value ?? '');
         }
 
@@ -387,6 +390,7 @@ export class Table {
         if (col.format) {
           value = col.format(value, row);
         }
+        // eslint-disable-next-line @typescript-eslint/no-base-to-string -- cells are stringified as-is (format() customises them)
         const len = visibleLength(String(value ?? ''));
         width = Math.max(width, len);
       }
@@ -459,7 +463,7 @@ export function tablePlugin(): CLIPlugin {
     version: '1.0.0',
 
     install(kernel: CLIKernel) {
-      kernel.on('command:before', async (data: unknown) => {
+      kernel.on('command:before', (data: unknown) => {
         const { context } = data as CommandBeforeEvent;
         const tableUtils: TableUtils = {
           create: (options?: TableOptions) => new Table(options),

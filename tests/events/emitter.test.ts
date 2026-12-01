@@ -324,12 +324,12 @@ describe('Emitter', () => {
 
     it('should throw on empty event name in emit()', () => {
       const emitter = new Emitter<TestEvents>();
-      expect(() => emitter.emit('' as keyof TestEvents, 'x')).toThrow('Invalid event name');
+      expect(() => emitter.emit('', 'x')).toThrow('Invalid event name');
     });
 
     it('should throw on empty event name in emitAsync()', async () => {
       const emitter = new Emitter<TestEvents>();
-      await expect(emitter.emitAsync('' as keyof TestEvents, 'x')).rejects.toThrow(
+      await expect(emitter.emitAsync('', 'x')).rejects.toThrow(
         'Invalid event name'
       );
     });
@@ -343,7 +343,7 @@ describe('Emitter', () => {
 
     it('should throw on invalid event in prependOnceListener()', () => {
       const emitter = new Emitter<TestEvents>();
-      expect(() => emitter.prependOnceListener('' as keyof TestEvents, () => {})).toThrow(
+      expect(() => emitter.prependOnceListener('', () => {})).toThrow(
         'Invalid event name'
       );
     });
@@ -442,6 +442,7 @@ describe('Emitter', () => {
     it('non-Error throwables should be normalized to Errors', () => {
       const emitter = new Emitter<TestEvents>({ errorHandling: 'throw' });
       emitter.on('message', () => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error -- a non-Error throwable is the case under test
         throw 'plain string failure';
       });
       expect(() => emitter.emit('message', 'x')).toThrow('plain string failure');

@@ -47,7 +47,7 @@ function hasOwn(obj: object, key: string): boolean {
  * Simple JSON parser
  */
 function parseJSON(content: string): Record<string, unknown> {
-  return JSON.parse(content);
+  return JSON.parse(content) as Record<string, unknown>;
 }
 
 /**
@@ -65,7 +65,7 @@ function parseEnv(content: string): Record<string, unknown> {
     const eqIndex = trimmed.indexOf('=');
     if (eqIndex === -1) continue;
 
-    let key = trimmed.slice(0, eqIndex).trim();
+    const key = trimmed.slice(0, eqIndex).trim();
     let value: string = trimmed.slice(eqIndex + 1).trim();
 
     // Remove quotes
@@ -105,11 +105,11 @@ function parseYAML(content: string): Record<string, unknown> {
     const indent = line.search(/\S/);
 
     // Find parent based on indentation
-    while (stack.length > 1 && stack[stack.length - 1].indent >= indent) {
+    while (stack.length > 1 && stack[stack.length - 1]!.indent >= indent) {
       stack.pop();
     }
 
-    const parent = stack[stack.length - 1].obj;
+    const parent = stack[stack.length - 1]!.obj;
 
     // Parse key: value
     const colonIndex = trimmed.indexOf(':');
@@ -200,7 +200,7 @@ function parseTOML(content: string): Record<string, unknown> {
     if (eqIndex === -1) continue;
 
     const key = trimmed.slice(0, eqIndex).trim();
-    let value = trimmed.slice(eqIndex + 1).trim();
+    const value = trimmed.slice(eqIndex + 1).trim();
     if (!isSafeKey(key)) continue;
 
     // Parse value
@@ -344,7 +344,7 @@ export class ConfigLoader {
           } else if (ext === '.js') {
             // Dynamic import for JS config
             const { pathToFileURL } = await import('url');
-            const module = await import(pathToFileURL(filePath).href);
+            const module = (await import(pathToFileURL(filePath).href)) as { default?: Record<string, unknown> };
             fileConfig = module.default || module;
           } else if (fileName === '.env') {
             fileConfig = parseEnv(content);
@@ -366,9 +366,9 @@ export class ConfigLoader {
         const pkgPath = path.join(searchPath, 'package.json');
         try {
           if (fs.existsSync(pkgPath)) {
-            const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+            const pkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8')) as Record<string, unknown>;
             if (pkg[this.options.name]) {
-              fileConfig = pkg[this.options.name];
+              fileConfig = pkg[this.options.name] as Record<string, unknown>;
               loadedFilePath = pkgPath;
               break;
             }
@@ -395,12 +395,12 @@ export class ConfigLoader {
       if (!parts.every(isSafeKey)) continue;
       let obj = envConfig;
       for (let i = 0; i < parts.length - 1; i++) {
-        if (!hasOwn(obj, parts[i]) || typeof obj[parts[i]] !== 'object' || obj[parts[i]] === null) {
-          obj[parts[i]] = {};
+        if (!hasOwn(obj, parts[i]!) || typeof obj[parts[i]!] !== 'object' || obj[parts[i]!] === null) {
+          obj[parts[i]!] = {};
         }
-        obj = obj[parts[i]] as Record<string, unknown>;
+        obj = obj[parts[i]!] as Record<string, unknown>;
       }
-      obj[parts[parts.length - 1]] = value;
+      obj[parts[parts.length - 1]!] = value;
     }
 
     // Merge: defaults < file < env

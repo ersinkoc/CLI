@@ -6,7 +6,7 @@
  * `Command` objects so it has no dependency on the CLI implementation.
  */
 
-import { Command } from '../command/command.js';
+import { type Command } from '../command/command.js';
 import type { CommandDef } from '../types.js';
 
 /**

@@ -26,6 +26,7 @@
 
 import { cli } from '../cli.js';
 import { buildCommandInto } from './build.js';
+import type { Command as CommandInstance } from '../command/command.js';
 import type {
   ArgumentDef,
   CLI as CLIApp,
@@ -63,6 +64,7 @@ const cliMeta = new WeakMap<object, CLIOptions>();
  * Self-defined instead of using the `ClassDecorator` lib global —
  * lib decorator globals break tsup's declaration bundler.
  */
+// eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- the legacy class decorator target is any class
 export type ClassDecoratorFn = (target: Function) => void;
 
 /**
@@ -148,6 +150,7 @@ function takeParams(target: object, key: string | symbol): ParamMeta[] {
  * ```
  */
 export function CLI(options: CLIOptions): ClassDecoratorFn {
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-function-type -- see ClassDecoratorFn
   return (target: Function): void => {
     cliMeta.set(target, options);
   };
@@ -242,13 +245,13 @@ export function Option(name?: string, def: Omit<OptionDef, 'name'> = {}): Parame
  * @internal
  */
 export function assemble(instance: object): CLIApp {
-  const ctor = Object.getPrototypeOf(instance).constructor;
+  const ctor = (Object.getPrototypeOf(instance) as { constructor: { name: string } }).constructor;
   const options = cliMeta.get(ctor) ?? { name: ctor.name };
   const app = cli(options);
 
   // Gather metadata from the prototype chain (supports subclass extension)
   const visited = new Set<object>();
-  let proto: object | null = Object.getPrototypeOf(instance);
+  let proto = Object.getPrototypeOf(instance) as object | null;
   while (proto && proto !== Object.prototype && proto !== CLIApplication.prototype) {
     if (!visited.has(proto)) {
       visited.add(proto);
@@ -259,7 +262,7 @@ export function assemble(instance: object): CLIApp {
         }
       }
     }
-    proto = Object.getPrototypeOf(proto);
+    proto = Object.getPrototypeOf(proto) as object | null;
   }
 
   return app;
@@ -273,7 +276,7 @@ export function assemble(instance: object): CLIApp {
 function applyMeta(app: CLIApp, instance: object, meta: MethodCommandMeta): void {
   const impl = app as unknown as {
     command(name: string): {
-      _command: import('../command/command.js').Command;
+      _command: CommandInstance;
     };
     commands: Map<string, unknown>;
   };
@@ -292,7 +295,7 @@ function applyMeta(app: CLIApp, instance: object, meta: MethodCommandMeta): void
     if (p.kind === 'argument') {
       args[p.name] = p.def as Omit<ArgumentDef, 'name'>;
     } else {
-      opts[p.name] = p.def as Omit<OptionDef, 'name'>;
+      opts[p.name] = p.def;
     }
   }
   if (Object.keys(args).length > 0) commandDef.arguments = args;

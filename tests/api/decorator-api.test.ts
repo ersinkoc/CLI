@@ -106,7 +106,7 @@ describe('Decorator API', () => {
         @Option('port', { type: 'number', default: 3000 }) port: number
       ) {
         receivedName = name;
-        receivedPort = port as number;
+        receivedPort = port;
       }
     }
 

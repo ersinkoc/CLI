@@ -47,7 +47,7 @@ export function tokenize(argv: string[]): Token[] {
   let afterSeparator = false;
 
   for (let i = 0; i < argv.length; i++) {
-    const arg = argv[i];
+    const arg = argv[i]!;
 
     // Check for separator (--)
     if (arg === '--' && !afterSeparator) {

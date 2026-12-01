@@ -134,7 +134,7 @@ export function spinnerPlugin(): CLIPlugin {
 
     install(kernel: CLIKernel) {
       // Add spinner utilities to action context
-      kernel.on('command:before', async (data: unknown) => {
+      kernel.on('command:before', (data: unknown) => {
         const { context } = data as CommandBeforeEvent;
         const spinnerUtils: SpinnerUtils = {
           start: (text: string) => new SpinnerImpl(kernel).start(text),

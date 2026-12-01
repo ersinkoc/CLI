@@ -36,7 +36,7 @@ export function levenshtein(a: string, b: string): number {
     matrix[i] = [i];
   }
   for (let j = 0; j <= a.length; j++) {
-    matrix[0][j] = j;
+    matrix[0]![j] = j;
   }
 
   // Fill the matrix
@@ -44,22 +44,22 @@ export function levenshtein(a: string, b: string): number {
     for (let j = 1; j <= a.length; j++) {
       if (b.charAt(i - 1) === a.charAt(j - 1)) {
         // Characters match, no edit needed
-        matrix[i][j] = matrix[i - 1][j - 1];
+        matrix[i]![j] = matrix[i - 1]![j - 1]!;
       } else {
         // Take minimum of:
         // - deletion (matrix[i][j-1] + 1)
         // - insertion (matrix[i-1][j] + 1)
         // - substitution (matrix[i-1][j-1] + 1)
-        matrix[i][j] = Math.min(
-          matrix[i][j - 1] + 1, // deletion
-          matrix[i - 1][j] + 1, // insertion
-          matrix[i - 1][j - 1] + 1 // substitution
+        matrix[i]![j] = Math.min(
+          matrix[i]![j - 1]! + 1, // deletion
+          matrix[i - 1]![j]! + 1, // insertion
+          matrix[i - 1]![j - 1]! + 1 // substitution
         );
       }
     }
   }
 
-  return matrix[b.length][a.length];
+  return matrix[b.length]![a.length]!;
 }
 
 /**

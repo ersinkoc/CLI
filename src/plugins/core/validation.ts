@@ -22,7 +22,7 @@ export function validationPlugin(): CLIPlugin {
 
     install(kernel: CLIKernel) {
       // Listen for command:before to validate
-      kernel.on('command:before', async (data: unknown) => {
+      kernel.on('command:before', (data: unknown) => {
         const { command, context } = data as CommandBeforeEvent;
         const errors: string[] = [];
 
@@ -59,7 +59,7 @@ export function validationPlugin(): CLIPlugin {
           if (opt.choices && opt.choices.length > 0 && value !== undefined) {
             const values = Array.isArray(value) ? value : [value];
             for (const v of values) {
-              if (!opt.choices!.includes(v)) {
+              if (!opt.choices.includes(v)) {
                 errors.push(
                   `Option ${colors.yellow(`--${opt.name}`)} must be one of: ${opt.choices.join(', ')}`
                 );

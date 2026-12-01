@@ -73,7 +73,7 @@ export function helpPlugin(options: HelpPluginOptions = {}): CLIPlugin {
 
     install(kernel: CLIKernel) {
       // Listen for help event
-      kernel.on('help', async (...args: unknown[]) => {
+      kernel.on('help', (...args: unknown[]) => {
         const event = args[0] as HelpEvent;
         const { app } = event;
         // The root command stands for the app itself

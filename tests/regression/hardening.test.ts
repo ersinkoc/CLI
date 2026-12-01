@@ -520,8 +520,8 @@ describe('edge cases around the fixes', () => {
   });
 
   it('help/version plugin onInit tolerates a context without an app', async () => {
-    await helpPlugin().onInit?.({} as never);
-    await versionPlugin().onInit?.({} as never);
+    await helpPlugin().onInit?.({});
+    await versionPlugin().onInit?.({});
     const app = cli({ name: 'demo', exitOnError: false }).use(versionPlugin());
     app.option('--version', 'Own version flag');
     app.command('x').action(() => {});

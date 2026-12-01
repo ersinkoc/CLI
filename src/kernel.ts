@@ -89,7 +89,8 @@ export class CLIKernelImpl<
     // Call onDestroy if present
     if (plugin.onDestroy) {
       try {
-        plugin.onDestroy();
+        // Not awaited: unregister() is synchronous (only synchronous throws are reported)
+        void plugin.onDestroy();
       } catch (error) {
         if (plugin.onError) {
           plugin.onError(error as Error);

@@ -115,21 +115,21 @@ function buildChain(openCodes: string[], enabled: boolean): Pigment {
 
   for (const name of Object.keys(MODIFIERS)) {
     Object.defineProperty(chain, name, {
-      get: () => addStyle(MODIFIERS[name]),
+      get: () => addStyle(MODIFIERS[name]!),
       enumerable: true,
       configurable: true,
     });
   }
   for (const name of Object.keys(FOREGROUNDS)) {
     Object.defineProperty(chain, name, {
-      get: () => addStyle(FOREGROUNDS[name]),
+      get: () => addStyle(FOREGROUNDS[name]!),
       enumerable: true,
       configurable: true,
     });
   }
   for (const name of Object.keys(BACKGROUNDS)) {
     Object.defineProperty(chain, name, {
-      get: () => addStyle(BACKGROUNDS[name]),
+      get: () => addStyle(BACKGROUNDS[name]!),
       enumerable: true,
       configurable: true,
     });
@@ -211,9 +211,9 @@ function makeStyler(code: string): Styler {
 
 /** Standalone style functions (pigment-compatible surface) */
 export const styles: Record<string, Styler> = {
-  ...Object.fromEntries(Object.keys(MODIFIERS).map((k) => [k, makeStyler(MODIFIERS[k])])),
-  ...Object.fromEntries(Object.keys(FOREGROUNDS).map((k) => [k, makeStyler(FOREGROUNDS[k])])),
-  ...Object.fromEntries(Object.keys(BACKGROUNDS).map((k) => [k, makeStyler(BACKGROUNDS[k])])),
+  ...Object.fromEntries(Object.keys(MODIFIERS).map((k) => [k, makeStyler(MODIFIERS[k]!)])),
+  ...Object.fromEntries(Object.keys(FOREGROUNDS).map((k) => [k, makeStyler(FOREGROUNDS[k]!)])),
+  ...Object.fromEntries(Object.keys(BACKGROUNDS).map((k) => [k, makeStyler(BACKGROUNDS[k]!)])),
   reset: makeStyler('\x1b[0m'),
 };
 

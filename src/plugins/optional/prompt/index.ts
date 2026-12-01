@@ -293,7 +293,7 @@ class PromptImpl implements PromptUtils {
       if (typeof c === 'string') {
         return { value: c as unknown as T, label: c };
       }
-      return c as PromptSelectOption<T>;
+      return c;
     });
 
     let selectedIndex = 0;
@@ -317,7 +317,7 @@ class PromptImpl implements PromptUtils {
 
       for (let i = 0; i < choices.length; i++) {
         stdout.write('\x1b[2K'); // Clear line
-        const choice = choices[i];
+        const choice = choices[i]!;
         const prefix = i === selectedIndex ? colors.cyan('> ') : '  ';
         const label = i === selectedIndex ? colors.cyan(choice.label) : choice.label;
         const hint = choice.hint ? colors.gray(` - ${choice.hint}`) : '';
@@ -328,7 +328,7 @@ class PromptImpl implements PromptUtils {
     // Initial render
     stdout.write(`${this.prefix} ${options.message}\n`);
     for (let i = 0; i < choices.length; i++) {
-      const choice = choices[i];
+      const choice = choices[i]!;
       const prefix = i === selectedIndex ? colors.cyan('> ') : '  ';
       const label = i === selectedIndex ? colors.cyan(choice.label) : choice.label;
       const hint = choice.hint ? colors.gray(` - ${choice.hint}`) : '';
@@ -370,9 +370,9 @@ class PromptImpl implements PromptUtils {
             stdout.write('\x1b[2K\n');
           }
           stdout.write(`\x1b[${choices.length}A`);
-          stdout.write(colors.green(`  ${choices[selectedIndex].label}`) + '\n');
+          stdout.write(colors.green(`  ${choices[selectedIndex]!.label}`) + '\n');
 
-          resolve(choices[selectedIndex].value);
+          resolve(choices[selectedIndex]!.value);
         }
       };
 
@@ -389,7 +389,7 @@ class PromptImpl implements PromptUtils {
       if (typeof c === 'string') {
         return { value: c as unknown as T, label: c, selected: false };
       }
-      return { ...(c as PromptSelectOption<T>), selected: false };
+      return { ...(c), selected: false };
     });
 
     let cursorIndex = 0;
@@ -406,7 +406,7 @@ class PromptImpl implements PromptUtils {
 
       for (let i = 0; i < choices.length; i++) {
         stdout.write('\x1b[2K');
-        const choice = choices[i];
+        const choice = choices[i]!;
         const cursor = i === cursorIndex ? colors.cyan('>') : ' ';
         const checkbox = choice.selected ? colors.green('[x]') : '[ ]';
         const label = i === cursorIndex ? colors.cyan(choice.label) : choice.label;
@@ -425,7 +425,7 @@ class PromptImpl implements PromptUtils {
       `${this.prefix} ${options.message}${rangeHint} ${colors.gray('(space to select, enter to confirm)')}\n`
     );
     for (let i = 0; i < choices.length; i++) {
-      const choice = choices[i];
+      const choice = choices[i]!;
       const cursor = i === cursorIndex ? colors.cyan('>') : ' ';
       const checkbox = choice.selected ? colors.green('[x]') : '[ ]';
       const label = i === cursorIndex ? colors.cyan(choice.label) : choice.label;
@@ -456,7 +456,7 @@ class PromptImpl implements PromptUtils {
         }
 
         if (data === ' ') {
-          choices[cursorIndex].selected = !choices[cursorIndex].selected;
+          choices[cursorIndex]!.selected = !choices[cursorIndex]!.selected;
           render();
           return;
         }
@@ -518,7 +518,7 @@ class PromptImpl implements PromptUtils {
       if (!query) return options.choices.slice(0, limit);
       const stringChoices = options.choices.map((c) => String(c));
       const matches = fuzzyFilter(query, stringChoices);
-      return matches.slice(0, limit).map((m) => options.choices[stringChoices.indexOf(m.value)]);
+      return matches.slice(0, limit).map((m) => options.choices[stringChoices.indexOf(m.value)]!);
     };
 
     let filtered = getFiltered();
@@ -603,7 +603,7 @@ class PromptImpl implements PromptUtils {
           stdout.write(`\x1b[${limit + 1}A`);
           stdout.write(colors.green(`  ${String(filtered[selectedIndex])}`) + '\n');
 
-          resolve(filtered[selectedIndex]);
+          resolve(filtered[selectedIndex]!);
           return;
         }
 
@@ -691,6 +691,7 @@ class PromptImpl implements PromptUtils {
     const { spawn } = await import('child_process');
     const { writeFileSync, readFileSync, unlinkSync } = await import('fs');
     const { tmpdir } = await import('os');
+    // eslint-disable-next-line @typescript-eslint/unbound-method -- path.join does not use `this`
     const { join } = await import('path');
 
     const editor = process.env.EDITOR || process.env.VISUAL || 'nano';
@@ -773,7 +774,7 @@ class PromptImpl implements PromptUtils {
           result = await this.autocomplete(promptOptions);
           break;
         default:
-          result = await this.input(promptOptions as WizardInputOptions);
+          result = await this.input(promptOptions);
       }
 
       (answers as Record<string, unknown>)[step.name] = result;
@@ -811,7 +812,7 @@ export function promptPlugin(options: PromptPluginOptions = {}): CLIPlugin {
     version: '1.0.0',
 
     install(kernel: CLIKernel) {
-      kernel.on('command:before', async (data: unknown) => {
+      kernel.on('command:before', (data: unknown) => {
         const { context } = data as CommandBeforeEvent;
         const promptUtils = new PromptImpl(options);
         context.prompt = promptUtils;

@@ -130,6 +130,7 @@ export interface EmitterInstance<TEvents extends EventMap> {
   emitAsync<K extends keyof TEvents>(event: K, payload: TEvents[K]): Promise<unknown[]>;
   listenerCount<K extends keyof TEvents>(event: K): number;
   listeners<K extends keyof TEvents>(event: K): Handler<TEvents[K]>[];
+  // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents -- '*' documents the wildcard event
   eventNames(): (keyof TEvents | '*' | string)[];
   hasListeners<K extends keyof TEvents>(event: K): boolean;
   getMaxListeners(): number;
@@ -228,8 +229,8 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
   on(event: string, handler: AnyHandler): Unsubscribe {
     this.validateEvent(event);
     this.validateHandler(handler);
-    this.addListener(event as string, handler, { once: false, prepend: false });
-    return () => this.off(event as string, handler);
+    this.addListener(event, handler, { once: false, prepend: false });
+    return () => this.off(event, handler);
   }
 
   /**
@@ -246,8 +247,8 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
   once(event: string, handler: AnyHandler): Unsubscribe {
     this.validateEvent(event);
     this.validateHandler(handler);
-    this.addListener(event as string, handler, { once: true, prepend: false });
-    return () => this.off(event as string, handler);
+    this.addListener(event, handler, { once: true, prepend: false });
+    return () => this.off(event, handler);
   }
 
   /**
@@ -261,8 +262,8 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
   prependListener(event: string, handler: AnyHandler): Unsubscribe {
     this.validateEvent(event);
     this.validateHandler(handler);
-    this.addListener(event as string, handler, { once: false, prepend: true });
-    return () => this.off(event as string, handler);
+    this.addListener(event, handler, { once: false, prepend: true });
+    return () => this.off(event, handler);
   }
 
   /**
@@ -276,8 +277,8 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
   prependOnceListener(event: string, handler: AnyHandler): Unsubscribe {
     this.validateEvent(event);
     this.validateHandler(handler);
-    this.addListener(event as string, handler, { once: true, prepend: true });
-    return () => this.off(event as string, handler);
+    this.addListener(event, handler, { once: true, prepend: true });
+    return () => this.off(event, handler);
   }
 
   /**
@@ -292,14 +293,14 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
   off(event: string, handler: AnyHandler): void {
     this.validateEvent(event);
     this.validateHandler(handler);
-    const listeners = this.store.get(event as string);
+    const listeners = this.store.get(event);
     if (!listeners) return;
 
     const index = listeners.findIndex((entry) => entry.handler === handler);
     if (index !== -1) {
       listeners.splice(index, 1);
       if (listeners.length === 0) {
-        this.store.delete(event as string);
+        this.store.delete(event);
       }
     }
   }
@@ -409,6 +410,7 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
   /**
    * Get all event names that have listeners.
    */
+  // eslint-disable-next-line @typescript-eslint/no-redundant-type-constituents -- '*' documents the wildcard event
   eventNames(): (keyof TEvents | '*' | string)[] {
     return Array.from(this.store.keys());
   }

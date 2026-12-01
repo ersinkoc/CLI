@@ -1,4 +1,4 @@
-import type { CLIPlugin, CLIKernel, Pigment } from '../../../types.js';
+import type { CLIPlugin, CLIKernel, Pigment, PigmentOptions } from '../../../types.js';
 import { colors as colorFn } from '../../../utils/ansi.js';
 import { createPigment } from '../../../utils/pigment.js';
 
@@ -37,7 +37,7 @@ export function colorPlugin(): CLIPlugin {
 
     install(kernel: CLIKernel) {
       // Add color utilities to action context
-      kernel.on('command:before', async (data: unknown) => {
+      kernel.on('command:before', (data: unknown) => {
         const ctx = data as { context: Record<string, unknown> };
         // Legacy API for backward compatibility (always available)
         ctx.context.color = colorFn;
@@ -57,8 +57,9 @@ export function colorPlugin(): CLIPlugin {
  * The built-in implementation is always available, so this never
  * resolves to null.
  */
+// eslint-disable-next-line @typescript-eslint/require-await -- keeps the historical Promise-returning contract
 export async function getPigment(
-  options?: import('../../../types.js').PigmentOptions
+  options?: PigmentOptions
 ): Promise<Pigment> {
   return createPigment(options);
 }

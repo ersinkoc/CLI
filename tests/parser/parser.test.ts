@@ -11,7 +11,7 @@ import {
   parseOptionFlags,
   coerceOptionValue,
 } from '../../src/parser/index.js';
-import { tokenize, isNegativeNumber } from '../../src/parser/tokenizer.js';
+import { tokenize, isNegativeNumber, TokenType } from '../../src/parser/tokenizer.js';
 import type { ArgumentDef, OptionDef } from '../../src/types.js';
 
 describe('Argument Parser', () => {
@@ -157,7 +157,7 @@ describe('Argument Parser', () => {
       const tokens = tokenize(['file.txt', '--option', 'value']);
       const result = parseArguments(tokens, defs);
       expect(result.values.input).toBe('file.txt');
-      expect(result.remaining.some((t) => t.type === 'option')).toBe(true);
+      expect(result.remaining.some((t) => t.type === TokenType.Option)).toBe(true);
     });
 
     it('should handle boolean "false" as false', () => {

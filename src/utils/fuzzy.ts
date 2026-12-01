@@ -56,13 +56,13 @@ export function fuzzyMatch(pattern: string, text: string): FuzzyMatchResult {
       indices.push(i);
 
       // Track consecutive matches for higher score
-      if (patternIdx > 0 && indices[patternIdx] === indices[patternIdx - 1] + 1) {
+      if (patternIdx > 0 && indices[patternIdx] === indices[patternIdx - 1]! + 1) {
         consecutiveMatches++;
       }
 
       // Track distance between matches
       if (patternIdx > 0) {
-        totalDistance += indices[patternIdx] - indices[patternIdx - 1] - 1;
+        totalDistance += indices[patternIdx]! - indices[patternIdx - 1]! - 1;
       }
 
       patternIdx++;
@@ -75,7 +75,7 @@ export function fuzzyMatch(pattern: string, text: string): FuzzyMatchResult {
   }
 
   // Calculate score based on multiple factors
-  const matchLength = indices[indices.length - 1] - indices[0] + 1;
+  const matchLength = indices[indices.length - 1]! - indices[0]! + 1;
   const textLength = text.length;
   const patternLength = pattern.length;
 
@@ -83,7 +83,7 @@ export function fuzzyMatch(pattern: string, text: string): FuzzyMatchResult {
   let score = patternLength / matchLength;
 
   // Boost for starting the match early
-  const startBonus = (1 - indices[0] / textLength) * 0.1;
+  const startBonus = (1 - indices[0]! / textLength) * 0.1;
   score += startBonus;
 
   // Boost for consecutive matches
@@ -238,7 +238,7 @@ export function fuzzyFindBest(
   threshold = 0.3
 ): string | undefined {
   const results = fuzzyFilter(pattern, candidates, threshold);
-  return results.length > 0 ? results[0].value : undefined;
+  return results.length > 0 ? results[0]!.value : undefined;
 }
 
 /**

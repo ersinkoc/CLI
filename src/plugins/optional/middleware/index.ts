@@ -80,7 +80,7 @@ export function middlewarePlugin(): CLIPlugin {
         let index = 0;
         const next = async () => {
           if (index < allMiddleware.length) {
-            const mw = allMiddleware[index++];
+            const mw = allMiddleware[index++]!;
             await mw(context as Parameters<Middleware>[0], next);
           }
         };

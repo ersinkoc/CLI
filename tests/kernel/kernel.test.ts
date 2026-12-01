@@ -190,9 +190,9 @@ describe('CLIKernel', () => {
       count++;
     });
 
-    kernel.emit('test', null);
+    void kernel.emit('test', null);
     unsubscribe();
-    kernel.emit('test', null);
+    void kernel.emit('test', null);
 
     expect(count).toBe(1);
   });

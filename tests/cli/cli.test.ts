@@ -17,7 +17,7 @@ describe('CLI', () => {
     process.exit = vi.fn((code?: number) => {
       exitCode = code ?? 0;
       throw new Error('process.exit called');
-    }) as any;
+    });
   });
 
   afterEach(() => {
@@ -634,7 +634,7 @@ describe('CLI', () => {
     });
 
     // The run() method is async internally but returns void
-    app.run(['test']);
+    void app.run(['test']);
 
     // Wait for async execution to complete
     await new Promise((resolve) => setTimeout(resolve, 50));

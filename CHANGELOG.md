@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `typesVersions` for TypeScript projects using `moduleResolution: "node"` (node10), which ignores `exports`: `@oxog/cli/plugins`, `@oxog/cli/config` and `@oxog/cli/decorator` now resolve to their type declarations there.
+
+### Changed
+
+- Tooling: adopted oxog-standard (ESLint 10 with typescript-eslint type-checked rules, TypeScript 5.9 with `noUncheckedIndexedAccess` for the sources, publint and Are The Types Wrong in `test:package`, managed CI and tag-triggered publish workflows). The type declarations are unchanged. Lint fixes in the sources do not change behaviour: the built-in plugins' kernel event listeners that never `await` are no longer `async` functions (the kernel's `emitAsync` awaits and catches them the same way), `kernel.unregister()` marks the `onDestroy()` call it does not await with `void`, the parser compares token types with the `TokenType` enum instead of string literals (same values), `case` clauses that declare variables get their own block, and a few never-reassigned `let`s are `const`.
+
 ## [3.2.1] - 2026-12-01
 
 ### Fixed

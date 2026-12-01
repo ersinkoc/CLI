@@ -1,5 +1,5 @@
 import type { OptionDef } from '../types.js';
-import type { Token } from './tokenizer.js';
+import { TokenType, type Token } from './tokenizer.js';
 
 /**
  * Parsed option result
@@ -85,11 +85,12 @@ export function parseOptions(
   // Read the value for a value-taking option from the token after `index`
   const takeValue = (index: number, def: OptionDef): string | undefined => {
     const next = tokens[index + 1];
-    if (next && (next.type === 'value' || next.type === 'argument')) {
+    if (next && (next.type === TokenType.Value || next.type === TokenType.Argument)) {
       consumed.add(index + 1);
       return next.value;
     }
     if (def.default !== undefined) {
+      // eslint-disable-next-line @typescript-eslint/no-base-to-string -- a default is a primitive in practice; String() is the documented conversion
       return String(def.default);
     }
     errors.push(`Option --${def.name} requires a value`);
@@ -107,7 +108,7 @@ export function parseOptions(
   const applyOption = (index: number, def: OptionDef, name: string): void => {
     if (isBoolean(def, name)) {
       const next = tokens[index + 1];
-      if (next?.type === 'value') {
+      if (next?.type === TokenType.Value) {
         // `--flag=value`
         consumed.add(index + 1);
         const strValue = next.value.toLowerCase();
@@ -129,19 +130,19 @@ export function parseOptions(
   };
 
   for (let i = 0; i < tokens.length; i++) {
-    const token = tokens[i];
+    const token = tokens[i]!;
 
     // Skip non-option tokens and values already consumed by an option
-    if ((token.type !== 'option' && token.type !== 'flag') || consumed.has(i)) {
+    if ((token.type !== TokenType.Option && token.type !== TokenType.Flag) || consumed.has(i)) {
       continue;
     }
 
     const name = token.value;
 
-    if (token.type === 'flag') {
+    if (token.type === TokenType.Flag) {
       // Multi-character short token: `-p3000`, `-abc`, or a multi-char alias
-      const first = byName.get(name[0]) ?? byAlias.get(name[0]);
-      if (first && !isBoolean(first, name[0])) {
+      const first = byName.get(name[0]!) ?? byAlias.get(name[0]!);
+      if (first && !isBoolean(first, name[0]!)) {
         // `-p3000` / `-p=3000`: attached value
         const attached = name.slice(1).replace(/^=/, '');
         store(first, coerceOptionValue(attached, first, errors));
@@ -158,7 +159,7 @@ export function parseOptions(
       // Flag group `-abc` = `-a -b -c`; a value-taking option inside the group
       // takes the rest of the group (`-vp3000`) or the next token (`-vp 3000`).
       for (let c = 0; c < name.length; c++) {
-        const ch = name[c];
+        const ch = name[c]!;
         const def = byName.get(ch) ?? byAlias.get(ch);
         if (!def) {
           reportUnknown(ch, '-');
@@ -192,7 +193,7 @@ export function parseOptions(
     if (name.startsWith('no-')) {
       const base = byName.get(name.slice(3));
       if (base && (base.negatable || base.type === 'boolean')) {
-        if (tokens[i + 1]?.type === 'value') {
+        if (tokens[i + 1]?.type === TokenType.Value) {
           consumed.add(i + 1);
         }
         values[base.name] = false;
@@ -214,7 +215,7 @@ export function parseOptions(
   }
 
   // Remaining tokens: positional arguments that were not consumed as option values
-  const remaining = tokens.filter((t, index) => t.type === 'argument' && !consumed.has(index));
+  const remaining = tokens.filter((t, index) => t.type === TokenType.Argument && !consumed.has(index));
 
   return { values, remaining, errors, unknown };
 }
@@ -236,7 +237,7 @@ export function parseOptions(
  * ```
  */
 export function coerceOptionValue(value: string, def: OptionDef, errors: string[]): unknown {
-  let coerced: unknown = value;
+  let coerced: unknown;
 
   // Use custom coercion if provided
   if (def.coerce) {
@@ -250,7 +251,7 @@ export function coerceOptionValue(value: string, def: OptionDef, errors: string[
 
   // Type coercion
   switch (def.type) {
-    case 'number':
+    case 'number': {
       const num = Number.parseFloat(value);
       if (Number.isNaN(num)) {
         errors.push(`Option --${def.name} expects a number, got "${value}"`);
@@ -258,6 +259,7 @@ export function coerceOptionValue(value: string, def: OptionDef, errors: string[
       }
       coerced = num;
       break;
+    }
 
     case 'boolean':
       coerced = value === 'true' || value === '1' || value === 'yes';
@@ -270,7 +272,7 @@ export function coerceOptionValue(value: string, def: OptionDef, errors: string[
       coerced = value;
       break;
 
-    case 'object':
+    case 'object': {
       // Parse key=value format
       const eqIndex = value.indexOf('=');
       if (eqIndex !== -1) {
@@ -281,6 +283,7 @@ export function coerceOptionValue(value: string, def: OptionDef, errors: string[
         coerced = { [value]: true };
       }
       break;
+    }
 
     default:
       coerced = value;
@@ -290,7 +293,7 @@ export function coerceOptionValue(value: string, def: OptionDef, errors: string[
   if (def.choices && def.choices.length > 0) {
     const valuesToCheck = Array.isArray(coerced) ? coerced : [coerced];
     for (const v of valuesToCheck) {
-      if (!def.choices!.includes(v)) {
+      if (!def.choices.includes(v)) {
         errors.push(`Option --${def.name} must be one of: ${def.choices.join(', ')} (got "${v}")`);
       }
     }

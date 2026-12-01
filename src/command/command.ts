@@ -117,7 +117,7 @@ export class Command implements ICommand {
     if (path.length === 0) return this;
 
     const [first, ...rest] = path;
-    const command = this.commands.get(first);
+    const command = this.commands.get(first!);
 
     if (!command) return undefined;
     if (rest.length === 0) return command;

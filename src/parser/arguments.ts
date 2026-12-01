@@ -1,5 +1,5 @@
 import type { ArgumentDef } from '../types.js';
-import type { Token } from './tokenizer.js';
+import { TokenType, type Token } from './tokenizer.js';
 
 /**
  * Parsed argument result
@@ -42,14 +42,14 @@ export function parseArguments(tokens: Token[], definitions: ArgumentDef[]): Par
   const remaining: Token[] = [];
 
   // Filter only argument tokens
-  const argTokens = tokens.filter((t) => t.type === 'argument' || t.type === 'value');
+  const argTokens = tokens.filter((t) => t.type === TokenType.Argument || t.type === TokenType.Value);
 
   let tokenIndex = 0;
   let defIndex = 0;
 
   while (defIndex < definitions.length && tokenIndex < argTokens.length) {
-    const def = definitions[defIndex];
-    const token = argTokens[tokenIndex];
+    const def = definitions[defIndex]!;
+    const token = argTokens[tokenIndex]!;
 
     // Check if this is a variadic argument
     if (def.variadic) {
@@ -57,7 +57,7 @@ export function parseArguments(tokens: Token[], definitions: ArgumentDef[]): Par
 
       // Consume all remaining tokens for this variadic argument
       while (tokenIndex < argTokens.length) {
-        variadicValues.push(argTokens[tokenIndex].value);
+        variadicValues.push(argTokens[tokenIndex]!.value);
         tokenIndex++;
       }
 
@@ -81,7 +81,7 @@ export function parseArguments(tokens: Token[], definitions: ArgumentDef[]): Par
     if (def.type === 'number') {
       const num = Number.parseFloat(value as string);
       if (Number.isNaN(num)) {
-        errors.push(`Argument ${def.name} expects a number, got "${value}"`);
+        errors.push(`Argument ${def.name} expects a number, got "${value as string}"`);
         value = token.value;
       } else {
         value = num;
@@ -92,7 +92,7 @@ export function parseArguments(tokens: Token[], definitions: ArgumentDef[]): Par
       try {
         value = def.coerce(value as string);
       } catch {
-        errors.push(`Failed to coerce argument ${def.name}: "${value}"`);
+        errors.push(`Failed to coerce argument ${def.name}: "${value as string}"`);
         value = token.value;
       }
     }
@@ -112,7 +112,7 @@ export function parseArguments(tokens: Token[], definitions: ArgumentDef[]): Par
 
   // Check for missing required arguments
   for (let i = defIndex; i < definitions.length; i++) {
-    const def = definitions[i];
+    const def = definitions[i]!;
 
     if (def.required && !def.variadic) {
       if (def.default !== undefined) {
@@ -132,7 +132,7 @@ export function parseArguments(tokens: Token[], definitions: ArgumentDef[]): Par
 
   // Also keep non-argument tokens
   for (const token of tokens) {
-    if (token.type !== 'argument' && token.type !== 'value') {
+    if (token.type !== TokenType.Argument && token.type !== TokenType.Value) {
       remaining.push(token);
     }
   }

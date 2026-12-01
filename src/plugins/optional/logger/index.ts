@@ -54,7 +54,7 @@ export function loggerPlugin(options: LoggerPluginOptions = {}): CLIPlugin {
 
     install(kernel: CLIKernel) {
       // Add logger utilities to action context
-      kernel.on('command:before', async (data: unknown) => {
+      kernel.on('command:before', (data: unknown) => {
         const { context } = data as CommandBeforeEvent;
         const shouldLog = (msgLevel: string) => {
           // Check global verbose flag

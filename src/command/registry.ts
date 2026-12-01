@@ -1,4 +1,4 @@
-import { Command } from './command.js';
+import { type Command } from './command.js';
 import { findBestMatch } from '../utils/levenshtein.js';
 
 /**

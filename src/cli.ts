@@ -310,7 +310,7 @@ export class CLIImplementation implements CLI {
     // Navigate through subcommands, skipping option tokens
     // This allows: cli --verbose build (flags before subcommands)
     for (let i = 0; i < tokens.length; i++) {
-      const token = tokens[i];
+      const token = tokens[i]!;
 
       // Skip option/flag tokens - they'll be processed later
       if (token.type === TokenType.Option || token.type === TokenType.Flag) {
@@ -366,7 +366,7 @@ export class CLIImplementation implements CLI {
       if (whole) return takesValue(whole, token.value);
       // Flag group: only the last character can take the following token
       for (let c = 0; c < token.value.length; c++) {
-        const ch = token.value[c];
+        const ch = token.value[c]!;
         const def = lookup(ch);
         if (takesValue(def, ch)) return c === token.value.length - 1;
       }
@@ -411,7 +411,7 @@ export class CLIImplementation implements CLI {
     };
     const dispatch = async (index: number): Promise<void> => {
       if (index < chain.length) {
-        await chain[index](context, () => dispatch(index + 1));
+        await chain[index]!(context, () => dispatch(index + 1));
       } else {
         await runAction();
       }
@@ -440,6 +440,7 @@ export class CLIImplementation implements CLI {
 
     if (error instanceof CLIError) {
       if (this._errorHandler) {
+        // eslint-disable-next-line @typescript-eslint/await-thenable -- an async handler (typed `void`) is still awaited before run() settles
         await this._errorHandler(error);
       } else {
         console.error(error.message);

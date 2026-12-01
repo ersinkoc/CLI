@@ -42,7 +42,7 @@ export function versionPlugin(options: VersionPluginOptions = {}): CLIPlugin {
 
     install(kernel: CLIKernel) {
       // Listen for version event
-      kernel.on('version', async (...args: unknown[]) => {
+      kernel.on('version', (...args: unknown[]) => {
         const data = args[0] as { version: string };
         const version = options.version ?? data.version;
         const text = options.format ? options.format(version) : formatVersion(version);
@@ -54,6 +54,7 @@ export function versionPlugin(options: VersionPluginOptions = {}): CLIPlugin {
         const { context } = args[0] as CommandBeforeEvent;
         if (context.options?.version === true || context.options?.V === true) {
           // `app.version` is the CLI's getter/setter method; plain objects may carry a string
+          // eslint-disable-next-line @typescript-eslint/unbound-method -- called with .call(context.app) below
           const appVersion = context.app.version as unknown;
           const version =
             typeof appVersion === 'function'

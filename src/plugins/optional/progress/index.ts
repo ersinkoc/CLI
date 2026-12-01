@@ -192,7 +192,7 @@ class ProgressBarImpl implements ProgressBar {
       colors.gray(this.options.incompleteChar.repeat(incompleteWidth));
 
     // Format output
-    let output = this.options.format
+    const output = this.options.format
       .replace(':bar', bar)
       .replace(':current', String(this.current))
       .replace(':total', String(this.total))
@@ -305,7 +305,7 @@ export function progressPlugin(): CLIPlugin {
     version: '1.0.0',
 
     install(kernel: CLIKernel) {
-      kernel.on('command:before', async (data: unknown) => {
+      kernel.on('command:before', (data: unknown) => {
         const { context } = data as CommandBeforeEvent;
         const progressUtils: ProgressUtils = {
           create: (options: ProgressBarOptions) => new ProgressBarImpl(options),

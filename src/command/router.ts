@@ -62,7 +62,7 @@ export class CommandRouter {
     // Navigate through subcommands, skipping option tokens
     // This allows: cli --verbose build (flags before subcommands)
     for (let i = 0; i < tokens.length; i++) {
-      const token = tokens[i];
+      const token = tokens[i]!;
 
       // Skip option/flag tokens - they'll be processed later
       if (token.type === TokenType.Option || token.type === TokenType.Flag) {

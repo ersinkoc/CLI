@@ -3,6 +3,8 @@
   "compilerOptions": {
     "rootDir": ".",
     "noEmit": true,
+    // Tests index mock calls and fixtures they just built; the sources keep the check
+    "noUncheckedIndexedAccess": false,
     "types": ["node", "vitest/globals"]
   },
   "include": ["src/**/*", "tests/**/*", "vitest.config.ts", "tsup.config.ts"],
