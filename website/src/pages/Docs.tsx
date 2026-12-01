@@ -202,7 +202,7 @@ Then compile with \`tsc\` (for example with \`"outDir": "dist"\` in \`tsconfig.j
     "my-cli": "./dist/cli.js"
   },
   "dependencies": {
-    "@oxog/cli": "^3.2.0"
+    "@oxog/cli": "^3.2.1"
   }
 }
 \`\`\`
@@ -310,7 +310,7 @@ Each command can have:
 - \`options\` - flags that modify command behavior
 - \`aliases\` - alternative names
 - \`action\` - the function that runs when the command is invoked
-- \`middleware\` - functions that run before the action
+- \`middleware\` - functions that wrap the action
 
 ## Command Aliases
 
@@ -651,7 +651,17 @@ $ docker container rm abc
 Command "rm" not found
 \`\`\`
 
-A command group without its own action or arguments rejects an unknown subcommand with \`UnknownCommandError\` (exit code 1).
+A command group without its own action or arguments rejects an unknown subcommand with \`UnknownCommandError\` (exit code 1). Running the group without a subcommand prints its help and exits with code 0:
+
+\`\`\`bash
+$ docker image
+Usage: docker image <command>
+
+Manage images
+
+Commands:
+  build                Build an image
+\`\`\`
 
 ## Deep Nesting
 
@@ -689,7 +699,7 @@ const middlewareContent =
 
 Middleware functions run before a command's action. Use them for cross-cutting concerns like logging, authentication or loading shared state.
 
-A middleware has the signature \`(ctx, next) => void | Promise<void>\`. It receives the same \`ActionContext\` as the action and must call \`await next()\` to continue the chain. Throwing (or not calling \`next\`) stops the chain; throwing also prevents the action from running.
+A middleware has the signature \`(ctx, next) => void | Promise<void>\`. It receives the same \`ActionContext\` as the action and calls \`await next()\` to continue the chain; the action runs at the end of the chain, so \`await next()\` resolves after the action has finished. Throwing stops the chain and the action. A middleware that returns without calling \`next()\` skips the remaining middleware, but the action still runs.
 
 ## Global and Command Middleware
 
@@ -713,7 +723,7 @@ Authentication required
 
 ## Execution Order
 
-Global middleware runs first, in registration order, followed by the command's middleware. The whole chain completes before the action starts, so code after \`await next()\` also runs before the action:
+Global middleware runs first, in registration order, followed by the command's middleware and then the action. Code after \`await next()\` runs once the action has finished:
 
 \`\`\`typescript
 import { cli } from '@oxog/cli';
@@ -742,15 +752,15 @@ app.run();
 $ myapp test
 1: before
 2: before
-1: after next()
 3: action
+1: after next()
 \`\`\`
 
-To run code after the action, listen to the \`command:after\` event in a [plugin](/docs/creating-plugins).
+Middleware runs after the \`command:before\` listeners of all plugins, so context utilities such as \`ctx.spinner\` are already available and \`--help\` (with \`helpPlugin()\`) is handled before any middleware runs. The \`command:after\` event is emitted after the whole chain.
 
 ## requireAuth Helper
 
-\`requireAuth()\` from \`@oxog/cli/plugins\` builds a middleware that throws an \`Error('Authentication required')\` when the token getter returns a falsy value. Because it is a plain \`Error\`, the CLI reports it as \`Unexpected error: Authentication required\`:
+\`requireAuth()\` from \`@oxog/cli/plugins\` builds a middleware that throws a \`CLIError\` (code \`AUTH_REQUIRED\`, exit code 1) when the token getter returns a falsy value, so the CLI prints \`Authentication required\` and exits with code 1:
 
 \`\`\`typescript
 import { requireAuth } from '@oxog/cli/plugins';
@@ -818,10 +828,16 @@ const build = app
   .option('--watch'); // CommandBuilder for "build"
 
 build.command('docs'); // CommandBuilder for the nested "build docs"
-build.parent(); // returns the CLI app
+build.parent(); // the CLI app
+
+build
+  .command('api') // CommandBuilder for "build api"
+  .action(() => {})
+  .parent() // back to the "build" builder
+  .command('site'); // adds "build site"
 \`\`\`
 
-Calling \`.command()\` on a builder creates a subcommand, not a sibling. Start each top-level command from \`app\`.
+Calling \`.command()\` on a builder creates a subcommand, not a sibling. \`.parent()\` returns the builder of the parent command for a nested command, and the CLI app for a top-level command.
 
 ## Configuration Flow
 
@@ -1201,11 +1217,36 @@ $ myapp --version
 1.0.0
 \`\`\`
 
-Help is printed for the application; \`myapp build --help\` prints the same application help and does not run \`build\`.
+\`myapp build --help\` prints the help for \`build\` (its usage, arguments and options, followed by the global options) and does not run \`build\`:
+
+\`\`\`bash
+$ myapp build --help
+Usage: myapp build [options]
+
+Build the project
+
+Options:
+  --watch              Watch for changes
+
+Global Options:
+  -v, --verbose        Verbose output
+\`\`\`
+
+To print your own help text, pass \`helpFormatter\` when creating the app. It receives \`{ app, command, argv }\`, where \`command\` is the command help was requested for (undefined for the app help):
+
+\`\`\`typescript
+import { cli } from '@oxog/cli';
+
+const app = cli({
+  name: 'myapp',
+  helpFormatter: ({ app, command }) =>
+    command ? \`Help for \${app.name} \${command.name}\` : \`\${app.name}: \${[...app.commands.keys()].join(', ')}\`,
+});
+\`\`\`
 
 ## Help Plugin
 
-\`helpPlugin()\` registers a \`--help\` option (with \`-h\` when that alias is free) and prints a formatted help page. Pass \`format\` to render your own text:
+\`helpPlugin()\` registers a \`--help\` option (with \`-h\` when that alias is free) and prints a formatted help page; \`myapp build --help\` prints the help for \`build\`. Pass \`format\` to render your own text (it takes precedence over the app's \`helpFormatter\`). It receives \`{ app, command, commandDef }\`: for command help, \`command\` is the command path such as \`"db migrate"\` and \`commandDef\` is the command itself:
 
 \`\`\`typescript
 import { cli } from '@oxog/cli';
@@ -1338,7 +1379,7 @@ Each plugin adds its utility to the action context. The context fields are optio
 
 ## Prompt Plugin
 
-Interactive prompts: \`input\`, \`password\`, \`confirm\`, \`select\`, \`multiselect\`, \`autocomplete\`, \`number\`, \`date\`, \`editor\` and \`wizard\`. Prompts read from an interactive terminal (TTY).
+Interactive prompts: \`input\`, \`password\`, \`confirm\`, \`select\`, \`multiselect\`, \`autocomplete\`, \`number\`, \`date\`, \`editor\` and \`wizard\`. Prompts read from an interactive terminal (TTY). When stdin is not a terminal (piped or redirected input, CI), a prompt fails with a \`CLIError\` (code \`PROMPT_NOT_TTY\`): \`Cannot prompt "Name?": stdin is not an interactive terminal (TTY)\`.
 
 \`\`\`typescript
 import { promptPlugin } from '@oxog/cli/plugins';
@@ -1424,6 +1465,19 @@ app.command('download').action(async ({ progress }) => {
 
 Bar methods: \`update(value)\`, \`increment(delta?)\`, \`setTotal(total)\`, \`complete()\`, \`stop()\`. The bar is drawn only when stdout is a TTY; otherwise nothing is printed.
 
+\`progress.multi()\` returns a manager for several bars (\`create(options)\`, \`remove(bar)\`, \`stop()\`):
+
+\`\`\`typescript
+app.command('sync').action(({ progress }) => {
+  const multi = progress!.multi();
+  const upload = multi.create({ total: 10 });
+  const download = multi.create({ total: 5 });
+  upload.increment();
+  download.complete();
+  multi.stop();
+});
+\`\`\`
+
 ### Format Tokens
 
 - \`:bar\` - the progress bar
@@ -1473,7 +1527,15 @@ $ myapp list
 ╰───────┴─────────┴──────╯
 \`\`\`
 
-\`table.render(rows, options)\` returns the table as a string instead of printing it.
+\`table.render(rows, options)\` returns the table as a string instead of printing it. \`table.create(options)\` returns a table you fill row by row:
+
+\`\`\`typescript
+app.command('status').action(({ table }) => {
+  const t = table!.create({ border: 'ascii' });
+  t.addRow({ name: 'api', status: 'up' }).addRow({ name: 'db', status: 'down' });
+  t.print(); // or t.render() for the string
+});
+\`\`\`
 
 ### Table Options
 
@@ -1702,7 +1764,7 @@ The kernel emits these events. Handlers receive one data argument (typed as \`un
 
 - \`command:before\` - \`{ command, context }\` (\`CommandBeforeEvent\`), before middleware and the action
 - \`command:after\` - \`{ command, context }\` (\`CommandAfterEvent\`), after the action finished
-- \`help\` - \`{ app }\` when help is printed
+- \`help\` - \`{ app, command, argv }\` (\`HelpEvent\`) when help is printed; \`command\` is set for command help
 - \`version\` - \`{ version }\` when \`versionPlugin()\` prints the version
 - \`error\` - the thrown \`Error\`
 
@@ -1826,10 +1888,34 @@ const errorHandlingContent =
 
 When a command fails, the CLI emits the \`error\` event and then:
 
-- \`CLIError\` (and subclasses) - prints the message to stderr and exits with the error's \`exitCode\`
+- \`CLIError\` (and subclasses) - prints the message to stderr (or calls \`errorHandler\`, see below) and exits with the error's \`exitCode\`
 - \`UnknownCommandError\` - additionally prints a "Did you mean ...?" suggestion when one is close enough
 - \`HelpRequestedExit\` / \`VersionRequestedExit\` - exit with code 0 after printing help or the version
 - any other error - prints \`Unexpected error: <message>\` and exits with code 1
+
+## Custom Error Handler
+
+Pass \`errorHandler\` to \`cli()\` to report \`CLIError\`s yourself. It replaces the printed message (and the "Did you mean ...?" suggestion); afterwards the CLI still exits with the error's \`exitCode\`, or re-throws it with \`exitOnError: false\`. Errors that are not \`CLIError\`s are reported as \`Unexpected error\` and do not reach the handler:
+
+\`\`\`typescript
+import { cli } from '@oxog/cli';
+
+const app = cli({
+  name: 'myapp',
+  errorHandler: (error) => {
+    console.error(\`myapp: \${error.message} [\${error.code}]\`);
+  },
+});
+
+app.command('deploy').action(() => {});
+
+app.run();
+\`\`\`
+
+\`\`\`bash
+$ myapp deplyo
+myapp: Command "deplyo" not found [UNKNOWN_COMMAND]
+\`\`\`
 
 ## CLIError
 
@@ -2203,7 +2289,7 @@ const performanceContent =
 
 ## Package Footprint
 
-@oxog/cli has no runtime dependencies, so installing it adds a single package to \`node_modules\`. The 3.2.0 tarball is 113.9 kB (513.1 kB unpacked, 31 files), which includes ESM and CommonJS builds and type declarations for all four entry points. The package is marked \`sideEffects: false\`, so bundlers can drop the parts you do not import.
+@oxog/cli has no runtime dependencies, so installing it adds a single package to \`node_modules\`. The 3.2.1 tarball is 118.8 kB (531.7 kB unpacked, 31 files), which includes ESM and CommonJS builds and type declarations for all four entry points. The package is marked \`sideEffects: false\`, so bundlers can drop the parts you do not import.
 
 ## Optimization Tips
 

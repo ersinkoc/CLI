@@ -7,6 +7,7 @@ import type {
   ActionContext,
   Middleware,
   OptionDef,
+  HelpContext,
 } from './types.js';
 import type { Token } from './parser/tokenizer.js';
 import { Command } from './command/command.js';
@@ -24,6 +25,7 @@ import {
 } from './errors/cli-error.js';
 import { findBestMatch } from './utils/levenshtein.js';
 import { buildCommandInto } from './api/build.js';
+import { buildCommandHelp, formatOptionFlags } from './command/help-text.js';
 
 /**
  * CLI application class
@@ -39,6 +41,7 @@ export class CLIImplementation implements CLI {
   private kernel: CLIKernelImpl;
   private _strict = false;
   private _exitOnError = true;
+  private _errorHandler?: CLIOptions['errorHandler'];
   private root: Command;
   /** Sibling command names used for "Did you mean" suggestions */
   private suggestionCandidates?: string[];
@@ -56,11 +59,29 @@ export class CLIImplementation implements CLI {
   _addGlobalMiddleware?: (mw: Middleware) => void;
 
   /**
-   * Flag indicating middleware plugin is handling all middleware.
-   * When true, executeCommand skips its built-in middleware handling.
+   * Flag indicating the middleware plugin is installed and initialized.
    * @internal - Set by middleware plugin
    */
   _middlewarePluginActive = false;
+
+  /**
+   * Marks that `executeCommand` composes global middleware, command middleware
+   * and the action into one chain, so `await next()` resolves after the action.
+   * @internal - Read by the middleware plugin
+   */
+  readonly _composesMiddleware = true;
+
+  /**
+   * Global middleware supplier, set by the middleware plugin during onInit.
+   * @internal - Used by middleware plugin
+   */
+  _globalMiddleware?: () => Middleware[];
+
+  /**
+   * Custom help formatter from `CLIOptions.helpFormatter`.
+   * @internal - Read by the help plugin
+   */
+  _helpFormatter?: (context: HelpContext) => string;
 
   constructor(options: CLIOptions) {
     this.name = options.name;
@@ -68,6 +89,8 @@ export class CLIImplementation implements CLI {
     this._description = options.description ?? '';
     this._strict = options.strict ?? false;
     this._exitOnError = options.exitOnError ?? true;
+    this._errorHandler = options.errorHandler;
+    this._helpFormatter = options.helpFormatter;
 
     this.kernel = new CLIKernelImpl();
     this.root = new Command(options.name);
@@ -132,7 +155,7 @@ export class CLIImplementation implements CLI {
   command(name: string): CommandBuilder {
     const cmd = this.root.addCommand(name);
     this.commands.set(name, cmd);
-    return new CommandBuilderImpl(this, cmd);
+    return new CommandBuilderImpl<CLI>(this, cmd, this);
   }
 
   option(flags: string, desc?: string, opts?: Partial<OptionDef>): this {
@@ -180,7 +203,7 @@ export class CLIImplementation implements CLI {
       const tokens = tokenize(argv);
 
       if (tokens.length === 0) {
-        await this.showHelp();
+        await this.showHelp(undefined, argv);
         return;
       }
 
@@ -205,7 +228,7 @@ export class CLIImplementation implements CLI {
 
       // Built-in `--help` / `--version` when neither a plugin nor the app defines them,
       // so these flags never fall through to (and run) a command action.
-      await this.handleBuiltinExitFlags(command, remainingTokens);
+      await this.handleBuiltinExitFlags(command, remainingTokens, argv);
 
       const parseResult = this.parseCommandTokens(command, remainingTokens);
 
@@ -222,6 +245,18 @@ export class CLIImplementation implements CLI {
         throw new ValidationError('Validation failed');
       }
 
+      // A command group run without a subcommand has nothing to execute:
+      // print its help, like running the app without a command.
+      if (
+        command !== this.root &&
+        command.commands.size > 0 &&
+        !command.action &&
+        !exitFlagRequested
+      ) {
+        await this.showHelp(command, argv);
+        return;
+      }
+
       const context = {
         args: parseResult.args,
         options: parseResult.options,
@@ -236,7 +271,11 @@ export class CLIImplementation implements CLI {
     }
   }
 
-  private async handleBuiltinExitFlags(command: Command, tokens: Token[]): Promise<void> {
+  private async handleBuiltinExitFlags(
+    command: Command,
+    tokens: Token[],
+    argv: string[]
+  ): Promise<void> {
     const separator = tokens.findIndex((t) => t.type === TokenType.Separator);
     const flags = (separator === -1 ? tokens : tokens.slice(0, separator)).filter(
       (t) => t.type === TokenType.Option
@@ -245,7 +284,7 @@ export class CLIImplementation implements CLI {
       this.options.some((o) => o.name === name) || command.options.some((o) => o.name === name);
 
     if (flags.some((t) => t.value === 'help') && !defined('help') && !this.kernel.has('help')) {
-      await this.showHelp();
+      await this.showHelp(command, argv);
       throw new HelpRequestedExit();
     }
 
@@ -357,23 +396,31 @@ export class CLIImplementation implements CLI {
   private async executeCommand(command: Command, context: ActionContext): Promise<void> {
     await this.kernel.emit('command:before', { command, context });
 
-    // Only execute command middleware if the middleware plugin is NOT active.
-    // When the middleware plugin is active, it handles both global and command middleware
-    // via the command:before event handler.
-    if (!this._middlewarePluginActive && command.middleware.length > 0) {
-      let index = 0;
-      const next = async () => {
-        if (index < command.middleware.length) {
-          const mw = command.middleware[index++];
-          await mw(context, next);
-        }
-      };
-      await next();
-    }
+    // Global middleware (middleware plugin), then command middleware, then the
+    // action, composed into one chain: `await next()` in the last middleware
+    // runs the action, so code after it runs once the action has finished.
+    const chain: Middleware[] = [...(this._globalMiddleware?.() ?? []), ...command.middleware];
 
-    if (command.action) {
-      await command.action(context);
-    }
+    let actionRan = false;
+    const runAction = async (): Promise<void> => {
+      if (actionRan) return;
+      actionRan = true;
+      if (command.action) {
+        await command.action(context);
+      }
+    };
+    const dispatch = async (index: number): Promise<void> => {
+      if (index < chain.length) {
+        await chain[index](context, () => dispatch(index + 1));
+      } else {
+        await runAction();
+      }
+    };
+
+    await dispatch(0);
+    // A middleware that returns without calling next() skips the rest of the
+    // chain, but (as before) does not prevent the action; only throwing does.
+    await runAction();
 
     await this.kernel.emit('command:after', { command, context });
   }
@@ -392,12 +439,16 @@ export class CLIImplementation implements CLI {
     }
 
     if (error instanceof CLIError) {
-      console.error(error.message);
+      if (this._errorHandler) {
+        await this._errorHandler(error);
+      } else {
+        console.error(error.message);
 
-      if (error instanceof UnknownCommandError) {
-        const suggestion = this.suggestCommand(error.command);
-        if (suggestion) {
-          console.error(`\nDid you mean "${suggestion}"?`);
+        if (error instanceof UnknownCommandError) {
+          const suggestion = this.suggestCommand(error.command);
+          if (suggestion) {
+            console.error(`\nDid you mean "${suggestion}"?`);
+          }
         }
       }
 
@@ -441,7 +492,7 @@ export class CLIImplementation implements CLI {
       lines.push('');
       lines.push('Options:');
       for (const opt of this.options) {
-        const flags = this.formatOptionFlags(opt);
+        const flags = formatOptionFlags(opt);
         lines.push(`  ${flags.padEnd(20)} ${opt.description || ''}`);
       }
     }
@@ -449,28 +500,28 @@ export class CLIImplementation implements CLI {
     return lines;
   }
 
-  private async showHelp(): Promise<void> {
-    await this.kernel.emit('help', { app: this });
+  /**
+   * Print help for the app, or for `command` when it is not the root command.
+   */
+  private async showHelp(command: Command | undefined, argv: string[]): Promise<void> {
+    const target = command && command !== this.root ? command : undefined;
+    await this.kernel.emit('help', { app: this, command: target, argv });
     // A registered help plugin renders help itself; don't print it twice
     if (this.kernel.has('help')) {
+      return;
+    }
+    if (this._helpFormatter) {
+      console.log(this._helpFormatter({ app: this, command: target, argv }));
+      return;
+    }
+    if (target) {
+      console.log(buildCommandHelp(this, target));
       return;
     }
     const lines = this.buildHelpText();
     for (const line of lines) {
       console.log(line);
     }
-  }
-
-  private formatOptionFlags(opt: OptionDef): string {
-    let flags = '';
-    if (opt.alias) {
-      flags += `-${opt.alias}, `;
-    }
-    flags += `--${opt.name}`;
-    if (opt.type !== 'boolean') {
-      flags += ` <${opt.type || 'value'}>`;
-    }
-    return flags;
   }
 
   parseOptionFlagsInternal(flags: string): {
@@ -516,13 +567,15 @@ export class CLIImplementation implements CLI {
 /**
  * Command builder implementation
  */
-class CommandBuilderImpl implements CommandBuilder {
+class CommandBuilderImpl<TParent = CLI> implements CommandBuilder<TParent> {
   private cli: CLIImplementation;
   readonly _command: Command;
+  private readonly _parent: TParent;
 
-  constructor(cli: CLIImplementation, command: Command) {
+  constructor(cli: CLIImplementation, command: Command, parent: TParent) {
     this.cli = cli;
     this._command = command;
+    this._parent = parent;
   }
 
   description(description: string): this {
@@ -561,18 +614,18 @@ class CommandBuilderImpl implements CommandBuilder {
     return this;
   }
 
-  command(name: string): CommandBuilder {
+  command(name: string): CommandBuilder<CommandBuilder<TParent>> {
     return this.addCommand(name);
   }
 
-  addCommand(name: string): CommandBuilder {
+  addCommand(name: string): CommandBuilder<CommandBuilder<TParent>> {
     const cmd = this._command.addCommand(name);
     // Don't add to cli.commands - subcommands are stored in parent command's commands map
-    return new CommandBuilderImpl(this.cli, cmd);
+    return new CommandBuilderImpl<CommandBuilder<TParent>>(this.cli, cmd, this);
   }
 
-  parent(): CLI {
-    return this.cli;
+  parent(): TParent {
+    return this._parent;
   }
 }
 

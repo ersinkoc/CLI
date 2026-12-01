@@ -4,6 +4,12 @@ This checklist applies to every release of `@oxog/cli`. It keeps the published t
 
 ## Release record
 
+### 3.2.1 — 2026-12-01
+
+- [x] Root package, website, and MCP server manifests are versioned `3.2.1`; root and website lockfile roots match.
+- [x] `CHANGELOG.md` documents the 3.2.1 fixes.
+- [x] `npm run check`, `npm run build` and `npm run test:package` pass.
+
 ### 3.2.0 — 2026-11-30
 
 - [x] Root package, website, and MCP server manifests are versioned `3.2.0`; root and website lockfile roots match.

@@ -4,7 +4,7 @@
 
 [![npm version](https://badge.fury.io/js/%40oxog%2Fcli.svg)](https://www.npmjs.com/package/@oxog/cli)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Test Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen)](https://github.com/ersinkoc/oxog-cli)
+[![CI](https://github.com/ersinkoc/CLI/actions/workflows/ci.yml/badge.svg)](https://github.com/ersinkoc/CLI/actions/workflows/ci.yml)
 
 **@oxog/cli** is a comprehensive command-line interface framework designed for modern TypeScript applications. It provides a fluent builder API, full TypeScript support, built-in spinner and logging utilities, and a micro-kernel plugin architecture. **Zero runtime dependencies** — every foundation is implemented in this package.
 
@@ -205,7 +205,7 @@ try {
 
 ## 🧪 Testing
 
-The project has 100% test coverage with 667 passing tests.
+The suite has 905 tests. `npm run test:coverage` enforces at least 95% statement, branch, function and line coverage for the core (`src/`, without the optional plugins in `src/plugins/optional/`); it currently reports 99.6% statements and 97.8% branches.
 
 ```bash
 npm test

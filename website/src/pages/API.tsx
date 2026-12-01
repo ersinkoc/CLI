@@ -240,7 +240,7 @@ console.log(get?.name, get?.description); // get Read a value`,
 - \`action(handler: ActionHandler)\` - set the action handler
 - \`use(middleware: Middleware)\` - add command middleware
 - \`command(name: string): CommandBuilder\` - add a subcommand (same as \`addCommand\`) and return its builder
-- \`parent(): CLI\` - return the CLI app`,
+- \`parent()\` - the parent: the CLI app for a top-level command, the parent command's builder for a nested command (\`CommandBuilder<TParent = CLI>\`)`,
     code: `import { cli } from '@oxog/cli';
 
 const app = cli('myapp');
@@ -279,7 +279,7 @@ app.run();`,
 ### Events
 - \`command:before\` - \`{ command, context }\`
 - \`command:after\` - \`{ command, context }\`
-- \`help\` - \`{ app }\`
+- \`help\` - \`{ app, command, argv }\` (\`command\` is set for command help)
 - \`version\` - \`{ version }\`
 - \`error\` - the thrown \`Error\``,
   },
@@ -296,8 +296,8 @@ app.run();`,
 - \`plugins?: CLIPlugin[]\` - plugins to register
 - \`options?: Record<string, Omit<OptionDef, 'name'>>\` - global options, keyed by name
 - \`commands?: Record<string, CommandDef>\` - commands, keyed by name
-
-The interface also declares \`helpFormatter\` and \`errorHandler\`, but 3.2.0 does not call them. Use \`helpPlugin({ format })\` and the \`error\` event instead.`,
+- \`helpFormatter?: (context: HelpContext) => string\` - replaces the built-in help; \`context\` is \`{ app, command, argv }\` and \`command\` is undefined for the app help. \`helpPlugin({ format })\` takes precedence
+- \`errorHandler?: (error: CLIError) => void\` - called with every \`CLIError\` instead of printing its message; the CLI then exits with \`error.exitCode\` (or re-throws with \`exitOnError: false\`)`,
     code: `import { cli } from '@oxog/cli';
 import { helpPlugin } from '@oxog/cli/plugins';
 
@@ -430,8 +430,8 @@ Set by the corresponding plugin, otherwise \`undefined\`:
 - \`spinner?: SpinnerUtils\` - \`spinnerPlugin()\`
 - \`logger?: LoggerUtils\` - \`loggerPlugin()\`
 - \`color?: ColorUtils\`, \`pigment?: Pigment\`, \`chalk?: Pigment\` - \`colorPlugin()\`
-- \`progress?: ProgressUtils\` - \`progressPlugin()\`
-- \`table?: TableUtils\` - \`tablePlugin()\`
+- \`progress?: ProgressUtils\` - \`progressPlugin()\`: \`create(options)\` and \`multi()\`
+- \`table?: TableUtils\` - \`tablePlugin()\`: \`create(options)\`, \`render(rows, options)\` and \`print(rows, options)\`
 - \`config?: ConfigUtils\` - \`configPlugin()\`
 - \`completion?: CompletionUtils\` - \`completionPlugin()\``,
     code: `import { cli } from '@oxog/cli';

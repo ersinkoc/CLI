@@ -1,4 +1,5 @@
 import type { ActionContext, CLIPlugin, CLIKernel, Middleware } from '../../../types.js';
+import { CLIError } from '../../../errors/cli-error.js';
 
 /**
  * Interface for CLI apps that support middleware plugin integration.
@@ -8,11 +9,20 @@ interface MiddlewareCapableCLI {
   _pendingMiddleware?: Middleware[];
   _addGlobalMiddleware?: (mw: Middleware) => void;
   _middlewarePluginActive: boolean;
+  /** Set by the CLI when it runs middleware and the action as one chain */
+  _composesMiddleware?: boolean;
+  _globalMiddleware?: () => Middleware[];
 }
 
 /**
  * Middleware plugin
- * Adds command middleware support
+ * Enables global middleware (`app.middleware()`) for every command.
+ *
+ * Global middleware runs first, in registration order, then the command's own
+ * middleware (`.use()`), then the action. `await next()` resolves after the
+ * rest of the chain, including the action, has finished. A middleware that
+ * throws stops the chain and the action; one that returns without calling
+ * `next()` skips the remaining middleware, but the action still runs.
  *
  * @example
  * ```typescript
@@ -38,6 +48,8 @@ interface MiddlewareCapableCLI {
 export function middlewarePlugin(): CLIPlugin {
   // Track global middleware at plugin level
   const globalMiddleware: Middleware[] = [];
+  // True when the CLI composes the chain itself (see onInit)
+  let composedByCli = false;
 
   return {
     name: 'middleware',
@@ -46,6 +58,12 @@ export function middlewarePlugin(): CLIPlugin {
     install(kernel: CLIKernel) {
       // Listen for command:before to execute global and command-specific middleware
       kernel.on('command:before', async (data: unknown) => {
+        // The CLI runs global middleware together with the command middleware
+        // and the action, so `await next()` resolves after the action.
+        if (composedByCli) {
+          return;
+        }
+
         const { command, context } = data as {
           command: { middleware?: Middleware[] };
           context: unknown;
@@ -87,8 +105,14 @@ export function middlewarePlugin(): CLIPlugin {
           globalMiddleware.push(middleware);
         };
 
-        // Set flag to indicate middleware plugin is handling all middleware
+        // Set flag to indicate middleware plugin is active
         app._middlewarePluginActive = true;
+
+        // Let the CLI run global middleware as part of its middleware chain
+        if (app._composesMiddleware === true) {
+          app._globalMiddleware = () => globalMiddleware;
+          composedByCli = true;
+        }
       }
     },
   };
@@ -112,7 +136,7 @@ export function requireAuth(
   return async (ctx, next) => {
     const token = getToken(ctx);
     if (!token) {
-      throw new Error('Authentication required');
+      throw new CLIError('Authentication required', 'AUTH_REQUIRED', 1);
     }
     await next();
   };

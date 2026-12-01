@@ -291,10 +291,21 @@ export interface CLIOptions {
    */
   exitOnError?: boolean;
 
-  /** Custom help formatter function */
+  /**
+   * Custom help formatter. Its return value is printed instead of the built-in
+   * help, both for the app (`context.command` is undefined) and for a command
+   * (`<command> --help`, or a command group run without a subcommand).
+   * A `format` passed to `helpPlugin()` takes precedence.
+   */
   helpFormatter?: (context: HelpContext) => string;
 
-  /** Custom error handler function */
+  /**
+   * Custom error handler. Called with every `CLIError` (except the help and
+   * version exit requests) instead of printing the error message. When it
+   * returns, the CLI still exits with `error.exitCode` (or re-throws the error
+   * when `exitOnError` is `false`). Errors that are not `CLIError` instances
+   * are reported as "Unexpected error" and do not reach this handler.
+   */
   errorHandler?: (error: CLIError) => never | void;
 
   /** Initial plugins to load */
@@ -790,8 +801,11 @@ export interface Command {
 
 /**
  * Command builder interface for fluent API
+ *
+ * @typeParam TParent - What `parent()` returns: the CLI for top-level commands,
+ *   the parent command's builder for nested commands.
  */
-export interface CommandBuilder {
+export interface CommandBuilder<TParent = CLI> {
   /**
    * Set description
    * @param description - Command description
@@ -841,18 +855,19 @@ export interface CommandBuilder {
    * Add a subcommand
    * @param name - Command name
    */
-  addCommand(name: string): CommandBuilder;
+  addCommand(name: string): CommandBuilder<CommandBuilder<TParent>>;
 
   /**
    * Add a subcommand (alias for addCommand)
    * @param name - Command name
    */
-  command(name: string): CommandBuilder;
+  command(name: string): CommandBuilder<CommandBuilder<TParent>>;
 
   /**
-   * Navigate to parent command
+   * Navigate to the parent: the parent command's builder for a nested command,
+   * or the CLI for a top-level command.
    */
-  parent(): CLI;
+  parent(): TParent;
 }
 
 /**
@@ -1043,7 +1058,10 @@ export interface VersionEvent {
 }
 
 /**
- * Event data for error event
+ * Error details object.
+ *
+ * Note: the kernel's `error` event receives the thrown `Error` itself, not this
+ * object (see {@link CLIEvents}).
  */
 export interface ErrorEvent {
   /** The error that occurred */
@@ -1063,7 +1081,8 @@ export interface CLIEvents extends EventMap {
   'command:after': CommandAfterEvent;
   help: HelpEvent;
   version: VersionEvent;
-  error: ErrorEvent;
+  /** The thrown error itself */
+  error: Error;
 }
 
 /**
@@ -1183,8 +1202,26 @@ export interface ProgressBarOptions {
   showPercentage?: boolean;
   /** Show ETA */
   showETA?: boolean;
+  /** Show rate (items/sec) */
+  showRate?: boolean;
   /** Custom format string */
   format?: string;
+  /** Clear on complete */
+  clearOnComplete?: boolean;
+  /** Hide cursor while active */
+  hideCursor?: boolean;
+}
+
+/**
+ * Manager for several progress bars
+ */
+export interface MultiProgressBar {
+  /** Create a new progress bar */
+  create(options: ProgressBarOptions): ProgressBar;
+  /** Remove a progress bar */
+  remove(bar: ProgressBar): void;
+  /** Stop all progress bars */
+  stop(): void;
 }
 
 /**
@@ -1193,6 +1230,8 @@ export interface ProgressBarOptions {
 export interface ProgressUtils {
   /** Create a single progress bar */
   create(options: ProgressBarOptions): ProgressBar;
+  /** Create a multi-progress bar manager */
+  multi(): MultiProgressBar;
 }
 
 // ============================================================================
@@ -1219,10 +1258,18 @@ export interface TableColumnDef {
   header?: string;
   /** Column width (characters) */
   width?: number;
+  /** Minimum width */
+  minWidth?: number;
+  /** Maximum width */
+  maxWidth?: number;
   /** Text alignment */
   align?: TableAlignment;
   /** Format function */
   format?: (value: unknown, row: Record<string, unknown>) => string;
+  /** Header alignment */
+  headerAlign?: TableAlignment;
+  /** Wrap text */
+  wrap?: boolean;
 }
 
 /**
@@ -1237,12 +1284,40 @@ export interface TableOptions {
   border?: TableBorderStyle;
   /** Padding inside cells */
   padding?: number;
+  /** Maximum table width */
+  maxWidth?: number;
+  /** Truncate long text */
+  truncate?: boolean;
+  /** Row separator */
+  rowSeparator?: boolean;
+  /** Header style function */
+  headerStyle?: (text: string) => string;
+  /** Cell style function */
+  cellStyle?: (value: unknown, column: string, row: Record<string, unknown>) => string;
+}
+
+/**
+ * Table instance returned by `TableUtils.create()`
+ */
+export interface TableInstance {
+  /** Add rows to the table */
+  addRows(rows: Array<Record<string, unknown>>): this;
+  /** Add a single row */
+  addRow(row: Record<string, unknown>): this;
+  /** Remove all rows */
+  clear(): this;
+  /** Render the table to a string */
+  render(): string;
+  /** Print the table to stdout */
+  print(): void;
 }
 
 /**
  * Table utilities interface
  */
 export interface TableUtils {
+  /** Create a new table */
+  create(options?: TableOptions): TableInstance;
   /** Render data as table string */
   render(data: Array<Record<string, unknown>>, options?: TableOptions): string;
   /** Print data as table */

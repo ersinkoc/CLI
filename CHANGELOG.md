@@ -7,6 +7,55 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.2.1] - 2026-12-01
+
+### Fixed
+
+- **`errorHandler` and `helpFormatter` options were ignored.** `cli({ errorHandler })`
+  is now called with every `CLIError` (unknown commands, validation errors, your own
+  `CLIError`s) instead of printing the message; afterwards the CLI still exits with
+  `error.exitCode`, or re-throws when `exitOnError` is `false`. `cli({ helpFormatter })`
+  now replaces the built-in help for the app and for commands (`context.command` is set
+  for command help). A `format` given to `helpPlugin()` still takes precedence.
+- **`<command> --help` printed the app help.** It now prints help for that command:
+  usage line, description, aliases, arguments, subcommands, the command's options and
+  the global options. This works with and without `helpPlugin()`. The plugin's `format`
+  callback receives the command path as `command` (for example `"db migrate"`) and the
+  command itself as `commandDef`.
+- **Running a command group without a subcommand did nothing.** `myapp db` (where
+  `db` only has subcommands) now prints the help for `db` and exits with code 0, like
+  running the app without a command.
+- **Middleware: code after `await next()` ran before the action.** Global middleware,
+  command middleware and the action now run as one chain, so `await next()` resolves
+  after the action finished (with and without `middlewarePlugin()`), and
+  `command:after` is emitted after the whole chain. Middleware also runs after all
+  `command:before` listeners, so `--help` is handled before e.g. `requireAuth()`.
+  As before, a middleware that returns without calling `next()` skips the remaining
+  middleware but not the action; throw to stop the action.
+- **`requireAuth()`** threw a plain `Error`, reported as
+  `Unexpected error: Authentication required`. It now throws a `CLIError`
+  (code `AUTH_REQUIRED`, exit code 1), printed as `Authentication required`.
+- **Prompts without a terminal** (`promptPlugin()` with piped or redirected stdin)
+  failed with `Unexpected error: stdin.setRawMode is not a function`. They now fail
+  with a `CLIError` (code `PROMPT_NOT_TTY`):
+  `Cannot prompt "Name?": stdin is not an interactive terminal (TTY)`.
+- **`CommandBuilder.parent()`** always returned the CLI. For a nested command it now
+  returns the parent command's builder, as documented, so
+  `db.command('migrate').action(...).parent().command('seed')` adds `db seed` instead
+  of a top-level `seed`. `CommandBuilder` has a type parameter for the parent
+  (`CommandBuilder<TParent = CLI>`); top-level builders still return the CLI.
+- **Types:** `ActionContext.progress` now has `multi()` and `ActionContext.table` has
+  `create()` (both were provided at runtime but failed to type-check with TS2339).
+  The progress and table option types gained the options the plugins accept
+  (`showRate`, `clearOnComplete`, `hideCursor`, `maxWidth`, `truncate`,
+  `rowSeparator`, `headerStyle`, `cellStyle`, …); new exported types
+  `MultiProgressBar` and `TableInstance`.
+- **Types:** `CLIEvents['error']` is now `Error`, matching what the kernel emits to
+  `error` listeners (the thrown error itself). It was typed as the `ErrorEvent`
+  object, which is never emitted.
+- README: the coverage badge pointed to a non-existent repository and the test count
+  was outdated.
+
 ## [3.2.0] - 2026-11-30
 
 3.x has not been published to npm before this release; the latest published

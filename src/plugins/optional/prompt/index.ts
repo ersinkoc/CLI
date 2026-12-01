@@ -24,6 +24,7 @@ import type {
 } from '../../../types.js';
 import { colors } from '../../../utils/ansi.js';
 import { fuzzyFilter } from '../../../utils/fuzzy.js';
+import { CLIError } from '../../../errors/cli-error.js';
 
 /**
  * Prompt plugin options
@@ -49,6 +50,21 @@ type WizardPrompt =
   | ({ type: 'number' } & WizardNumberOptions)
   | ({ type: 'date' } & WizardDateOptions)
   | ({ type: 'editor' } & WizardEditorOptions);
+
+/**
+ * Interactive prompts read keys in raw mode, which needs a terminal on stdin.
+ * Fail with a clear CLIError when stdin is piped, redirected or closed.
+ */
+function assertInteractive(message: string): void {
+  const stdin = process.stdin as NodeJS.ReadStream & { setRawMode?: unknown };
+  if (typeof stdin.setRawMode !== 'function') {
+    throw new CLIError(
+      `Cannot prompt "${message}": stdin is not an interactive terminal (TTY)`,
+      'PROMPT_NOT_TTY',
+      1
+    );
+  }
+}
 
 /**
  * Read a line of input
@@ -191,6 +207,7 @@ class PromptImpl implements PromptUtils {
    * Text input prompt
    */
   async input(options: PromptInputOptions): Promise<string> {
+    assertInteractive(options.message);
     const defaultHint = options.default ? colors.gray(` (${options.default})`) : '';
     process.stdout.write(`${this.prefix} ${options.message}${defaultHint} `);
 
@@ -204,6 +221,7 @@ class PromptImpl implements PromptUtils {
    * Password input prompt (hidden)
    */
   async password(options: PromptInputOptions): Promise<string> {
+    assertInteractive(options.message);
     process.stdout.write(`${this.prefix} ${options.message} `);
 
     return readLine({
@@ -216,6 +234,7 @@ class PromptImpl implements PromptUtils {
    * Yes/No confirmation prompt
    */
   async confirm(options: PromptConfirmOptions): Promise<boolean> {
+    assertInteractive(options.message);
     const defaultHint =
       options.default !== undefined
         ? colors.gray(` (${options.default ? 'Y/n' : 'y/N'})`)
@@ -269,6 +288,7 @@ class PromptImpl implements PromptUtils {
    * Single selection from list
    */
   async select<T>(options: PromptSelectOptions<T>): Promise<T> {
+    assertInteractive(options.message);
     const choices = options.choices.map((c): PromptSelectOption<T> => {
       if (typeof c === 'string') {
         return { value: c as unknown as T, label: c };
@@ -364,6 +384,7 @@ class PromptImpl implements PromptUtils {
    * Multiple selection from list
    */
   async multiselect<T>(options: PromptMultiSelectOptions<T>): Promise<T[]> {
+    assertInteractive(options.message);
     const choices = options.choices.map((c): PromptSelectOption<T> & { selected: boolean } => {
       if (typeof c === 'string') {
         return { value: c as unknown as T, label: c, selected: false };
@@ -481,6 +502,7 @@ class PromptImpl implements PromptUtils {
    * Autocomplete with fuzzy search
    */
   async autocomplete<T>(options: PromptAutocompleteOptions<T>): Promise<T> {
+    assertInteractive(options.message);
     let query = '';
     let selectedIndex = 0;
     const limit = options.limit || 10;
@@ -602,6 +624,7 @@ class PromptImpl implements PromptUtils {
    * Number input with min/max/step validation
    */
   async number(options: PromptNumberOptions): Promise<number> {
+    assertInteractive(options.message);
     const hints: string[] = [];
     if (options.min !== undefined) hints.push(`min: ${options.min}`);
     if (options.max !== undefined) hints.push(`max: ${options.max}`);
@@ -638,6 +661,7 @@ class PromptImpl implements PromptUtils {
    * Date input with format validation
    */
   async date(options: PromptDateOptions): Promise<Date> {
+    assertInteractive(options.message);
     const format = options.format || 'YYYY-MM-DD';
     const formatHint = colors.gray(` (${format})`);
 

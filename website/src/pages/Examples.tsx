@@ -338,7 +338,7 @@ app.run();`,
     description: 'Add logging and authentication with middleware.',
     category: 'Advanced',
     code: codeExamples.middleware,
-    explanation: 'Global middleware (`app.middleware()`) needs `middlewarePlugin()`; command middleware (`.use()`) works on its own. All middleware runs before the action.',
+    explanation: 'Global middleware (`app.middleware()`) needs `middlewarePlugin()`; command middleware (`.use()`) works on its own. Middleware wraps the action: code after `await next()` runs once the action has finished.',
   },
   async: {
     title: 'Async Commands',
@@ -553,7 +553,7 @@ app
   });
 
 app.run();`,
-    explanation: 'Choices restrict the environment, `requireAuth()` checks for a token in middleware, and the confirm prompt protects production deployments.',
+    explanation: 'Choices restrict the environment, `requireAuth()` checks for a token in middleware (without one the command fails with `Authentication required`, exit code 1), and the confirm prompt protects production deployments.',
   },
   database: {
     title: 'Database Tool',
