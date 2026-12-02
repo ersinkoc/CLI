@@ -7,6 +7,25 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`configPlugin()` merged config files into `defaults`.** Nested objects from `defaults` were
+  shared with the loaded config, so values from the config file (and environment) were written
+  into the `defaults` object you passed in, and `config.reload()` kept them even after the file
+  or variable was removed. The merged config is now a copy and never changes its sources.
+- **A config file that could not be parsed was silently ignored.** A syntax error in
+  `myapp.config.json` / `.myapprc.json`, or a `myapp.config.js` that threw on import, ran the
+  command with only the defaults while `config.filePath` still named the broken file. Loading
+  now fails with `Failed to load config file <path>: <reason>`. A `.myapprc` that is not JSON is
+  still read as `KEY=value` lines.
+- **Trailing `#` comments in TOML and YAML config were part of the value.** `port = 3000 # dev`
+  was read as the string `"3000 # dev"`, and a commented section header such as `[db] # database`
+  was ignored, putting its keys at the top level. Comments are now stripped; `#` inside quoted
+  strings (and, in YAML, not preceded by a space, as in URLs) is kept.
+- **zsh completion broke on an apostrophe in a description.** `generateZshCompletion()` (and
+  `myapp completion zsh`) escaped `'` as `\'`, which is not an escape inside single quotes, so a
+  description like `Don't prompt` produced a script with an unterminated quote.
+
 ## [3.4.0] - 2026-12-02
 
 ### Fixed

@@ -44,6 +44,26 @@ function hasOwn(obj: object, key: string): boolean {
 }
 
 /**
+ * Remove a trailing `#` comment that is outside quoted strings. With
+ * `needsSpace` (YAML) the `#` must start the text or follow whitespace.
+ */
+function stripComment(text: string, needsSpace: boolean): string {
+  let quote = '';
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i]!;
+    if (quote) {
+      if (ch === '\\' && quote === '"') i++;
+      else if (ch === quote) quote = '';
+    } else if (ch === '"' || ch === "'") {
+      quote = ch;
+    } else if (ch === '#' && (!needsSpace || i === 0 || /\s/.test(text[i - 1]!))) {
+      return text.slice(0, i).trimEnd();
+    }
+  }
+  return text;
+}
+
+/**
  * Simple JSON parser
  */
 function parseJSON(content: string): Record<string, unknown> {
@@ -116,7 +136,7 @@ function parseYAML(content: string): Record<string, unknown> {
     if (colonIndex === -1) continue;
 
     const key = trimmed.slice(0, colonIndex).trim();
-    let value = trimmed.slice(colonIndex + 1).trim();
+    let value = stripComment(trimmed.slice(colonIndex + 1).trim(), true);
 
     if (!value) {
       // Nested object (an unsafe key gets a detached object so its children are dropped)
@@ -168,10 +188,10 @@ function parseTOML(content: string): Record<string, unknown> {
   let currentSection = result;
 
   for (const line of content.split('\n')) {
-    const trimmed = line.trim();
+    const trimmed = stripComment(line.trim(), false);
 
     // Skip comments and empty lines
-    if (!trimmed || trimmed.startsWith('#')) continue;
+    if (!trimmed) continue;
 
     // Section header
     if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
@@ -242,6 +262,12 @@ function parseTOML(content: string): Record<string, unknown> {
   return result;
 }
 
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  if (!value || typeof value !== 'object') return false;
+  const proto = Object.getPrototypeOf(value) as unknown;
+  return proto === Object.prototype || proto === null;
+}
+
 /**
  * Deep merge objects
  */
@@ -267,6 +293,12 @@ function deepMerge(
           targetValue as Record<string, unknown>,
           sourceValue as Record<string, unknown>
         );
+      } else if (Array.isArray(sourceValue)) {
+        // Copy, so the merged config never shares objects with `defaults`
+        // or a loaded file: merging into it must not change the sources.
+        target[key] = [...(sourceValue as unknown[])];
+      } else if (isPlainObject(sourceValue)) {
+        target[key] = deepMerge({}, sourceValue);
       } else {
         target[key] = sourceValue;
       }
@@ -331,11 +363,10 @@ export class ConfigLoader {
           if (ext === '.json' || fileName.endsWith('rc')) {
             try {
               fileConfig = parseJSON(content);
-            } catch {
+            } catch (error) {
               // Try as .env format for .rc files
-              if (fileName.endsWith('rc')) {
-                fileConfig = parseEnv(content);
-              }
+              if (!fileName.endsWith('rc')) throw error;
+              fileConfig = parseEnv(content);
             }
           } else if (ext === '.yaml' || ext === '.yml') {
             fileConfig = parseYAML(content);
@@ -354,8 +385,12 @@ export class ConfigLoader {
 
           loadedFilePath = filePath;
           break;
-        } catch {
-          // Continue to next file
+        } catch (error) {
+          // The file exists, so a read, parse or import failure is a broken
+          // config: report it instead of silently running with defaults.
+          throw new Error(`Failed to load config file ${filePath}: ${(error as Error).message}`, {
+            cause: error,
+          });
         }
       }
 

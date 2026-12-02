@@ -67,6 +67,14 @@ complete -F _${name.replace(/-/g, '_')}_completions ${name}
 }
 
 /**
+ * Escape text for a single-quoted zsh word. Backslash escapes do not work
+ * inside '...', so a quote closes the word, adds an escaped quote and reopens.
+ */
+function zshQuote(text: string | undefined): string | undefined {
+  return text?.replace(/'/g, "'\\''");
+}
+
+/**
  * Generate Zsh completion script
  */
 function generateZshCompletion(app: CLI): string {
@@ -75,7 +83,7 @@ function generateZshCompletion(app: CLI): string {
 
   const commandList = commands
     .map((cmd) => {
-      const desc = cmd.description?.replace(/'/g, "\\'") || cmd.name;
+      const desc = zshQuote(cmd.description) || cmd.name;
       return `    '${cmd.name}:${desc}'`;
     })
     .join(' \\\n');
@@ -84,7 +92,7 @@ function generateZshCompletion(app: CLI): string {
     .map((cmd) => {
       const options = cmd.options
         .map((o) => {
-          const desc = o.description?.replace(/'/g, "\\'") || o.name;
+          const desc = zshQuote(o.description) || o.name;
           const alias = o.alias ? `{-${o.alias},--${o.name}}` : `--${o.name}`;
           return `        '${alias}[${desc}]'`;
         })
