@@ -7,6 +7,29 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **`UserCancelledError`.** Prompts reject with it (still an `Error` with the message
+  `User cancelled`, now a `CLIError` with exit code 130) when the user presses Ctrl+C.
+
+### Changed
+
+- **`run()` returns its promise.** It settles when the command is done and rejects with the error
+  when `exitOnError` is `false`, so callers can `await` or `catch` it; an ignored promise is
+  marked handled (the error is already reported), so it never becomes an unhandled rejection.
+  `runAsync()` stays the preferred API.
+
+### Fixed
+
+- **Ctrl+C in a prompt exited 1 as an "Unexpected error".** It now runs the same teardown as
+  `SIGINT` (`command:after` with `signal: 'SIGINT'`, plugin `onDestroy`) and exits 130. With
+  `handleSignals: false` it is reported as `User cancelled` with exit code 130.
+- **bash and fish completion only knew top-level commands.** Both now complete nested
+  subcommands and command aliases level by level (like zsh), global options everywhere, and
+  files after value-taking options and for commands with arguments; fish shows descriptions at
+  every level and escapes backslashes in them (a trailing `\` broke the script). The bash script
+  no longer needs the bash-completion package (`_init_completion`).
+
 ## [3.4.1] - 2026-12-02
 
 ### Added

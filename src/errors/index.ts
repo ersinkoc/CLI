@@ -5,6 +5,7 @@ export {
   InvalidOptionError,
   UnknownOptionError,
   ValidationError,
+  UserCancelledError,
   ExitRequest,
   HelpRequestedExit,
   VersionRequestedExit,

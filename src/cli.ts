@@ -19,6 +19,7 @@ import {
   CLIError,
   UnknownCommandError,
   ValidationError,
+  UserCancelledError,
   ExitRequest,
   HelpRequestedExit,
   VersionRequestedExit,
@@ -201,11 +202,16 @@ export class CLIImplementation implements CLI {
     return this;
   }
 
-  run(argv?: string[]): void {
+  run(argv?: string[]): Promise<void> {
     const args = argv ?? process.argv.slice(2);
     // Set app in context so plugins can access it during initialization
     this.kernel.setContextValue('app', this);
-    void this.initializeAndExecute(args);
+    const done = this.initializeAndExecute(args);
+    // Errors were already reported by handleError: a caller that ignores the
+    // returned promise must not get an unhandled rejection, one that awaits
+    // or catches it still sees the error.
+    done.catch(() => undefined);
+    return done;
   }
 
   async runAsync(argv?: string[]): Promise<void> {
@@ -435,6 +441,10 @@ export class CLIImplementation implements CLI {
     try {
       await this.runCommandChain(command, context);
       await emitAfter();
+    } catch (error) {
+      // Ctrl+C in a prompt (raw mode, so no real SIGINT) is handled like SIGINT
+      if (!(error instanceof UserCancelledError) || !signals) throw error;
+      signals.interrupt('SIGINT');
     } finally {
       signals?.stop();
       // Interrupted: let the signal teardown finish and exit the process
@@ -449,6 +459,7 @@ export class CLIImplementation implements CLI {
    */
   private watchSignals(emitAfter: (signal: InterruptSignal) => Promise<void>): {
     stop: () => void;
+    interrupt: (signal: InterruptSignal) => void;
     teardown: () => Promise<void> | undefined;
   } {
     const exitCodes: Record<InterruptSignal, number> = { SIGINT: 130, SIGTERM: 143 };
@@ -474,6 +485,7 @@ export class CLIImplementation implements CLI {
       stop: () => {
         for (const signal of Object.keys(exitCodes)) process.off(signal, onSignal);
       },
+      interrupt: onSignal,
       teardown: () => teardown,
     };
   }

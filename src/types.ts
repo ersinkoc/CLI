@@ -766,10 +766,13 @@ export interface CLI {
   middleware(middleware: Middleware): this;
 
   /**
-   * Run the CLI
+   * Run the CLI. Returns a promise that settles when the command is done; with
+   * `exitOnError: false` it rejects with the error, which has already been
+   * reported. Ignoring the promise never causes an unhandled rejection.
+   * `runAsync()` is the preferred API when you await the result.
    * @param argv - Arguments array (defaults to process.argv.slice(2))
    */
-  run(argv?: string[]): void | Promise<void>;
+  run(argv?: string[]): Promise<void>;
 
   /**
    * Run the CLI and await completion

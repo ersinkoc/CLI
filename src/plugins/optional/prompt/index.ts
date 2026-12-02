@@ -25,7 +25,7 @@ import type {
 import { graphemes, graphemeWidth } from '../../../utils/width.js';
 import { colors } from '../../../utils/ansi.js';
 import { fuzzyFilter } from '../../../utils/fuzzy.js';
-import { CLIError } from '../../../errors/cli-error.js';
+import { CLIError, UserCancelledError } from '../../../errors/cli-error.js';
 
 /**
  * Prompt plugin options
@@ -157,7 +157,7 @@ async function readLine(options: {
         stdin.removeListener('data', onData);
         stdin.setRawMode(false);
         stdin.pause();
-        reject(new Error('User cancelled'));
+        reject(new UserCancelledError());
         return;
       }
 
@@ -291,7 +291,7 @@ class PromptImpl implements PromptUtils {
         stdin.pause();
 
         if (data === '\x03') {
-          reject(new Error('User cancelled'));
+          reject(new UserCancelledError());
           return;
         }
 
@@ -378,7 +378,7 @@ class PromptImpl implements PromptUtils {
           stdin.removeListener('data', onData);
           stdin.setRawMode(false);
           stdin.pause();
-          reject(new Error('User cancelled'));
+          reject(new UserCancelledError());
           return;
         }
 
@@ -476,7 +476,7 @@ class PromptImpl implements PromptUtils {
           stdin.removeListener('data', onData);
           stdin.setRawMode(false);
           stdin.pause();
-          reject(new Error('User cancelled'));
+          reject(new UserCancelledError());
           return;
         }
 
@@ -601,7 +601,7 @@ class PromptImpl implements PromptUtils {
           stdin.removeListener('data', onData);
           stdin.setRawMode(false);
           stdin.pause();
-          reject(new Error('User cancelled'));
+          reject(new UserCancelledError());
           return;
         }
 

@@ -147,6 +147,28 @@ export class ValidationError extends CLIError {
 }
 
 /**
+ * Thrown when the user cancels an interactive prompt with Ctrl+C.
+ * Exit code 130, like an interrupted process. While a command runs with
+ * `handleSignals` on, the CLI treats it like `SIGINT` (see `CLIOptions.handleSignals`).
+ *
+ * @example
+ * ```typescript
+ * try {
+ *   await prompt.input({ message: 'Name?' });
+ * } catch (error) {
+ *   if (error instanceof UserCancelledError) return; // handle the cancel yourself
+ *   throw error;
+ * }
+ * ```
+ */
+export class UserCancelledError extends CLIError {
+  constructor(message = 'User cancelled') {
+    super(message, 'USER_CANCELLED', 130);
+    this.name = 'UserCancelledError';
+  }
+}
+
+/**
  * Base class for graceful exit requests (not actual errors)
  * Used when the CLI should exit cleanly (help, version, etc.)
  * These have exitCode 0 by default.

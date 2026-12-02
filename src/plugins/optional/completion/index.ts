@@ -23,49 +23,126 @@ export interface CompletionPluginOptions {
 export type ShellType = 'bash' | 'zsh' | 'fish';
 
 /**
- * Generate Bash completion script
+ * One completion level: the app itself (`root`) or a command with its
+ * visible subcommands and the options valid there (global + its own).
+ */
+interface CompletionLevel {
+  /** Shell-safe identifier: `root`, `build`, `db__migrate`, ... */
+  id: string;
+  command?: Command;
+  children: { command: Command; id: string }[];
+  options: OptionDef[];
+}
+
+/** All completion levels, depth first, with unique shell-safe ids */
+function completionLevels(app: CLI): CompletionLevel[] {
+  const levels: CompletionLevel[] = [];
+  const used = new Set<string>(['root']);
+  const visit = (id: string, path: string[], command: Command | undefined): void => {
+    const options = (command ? [...app.options, ...command.options] : app.options).filter(
+      (o) => !o.hidden
+    );
+    const level: CompletionLevel = { id, command, children: [], options };
+    levels.push(level);
+    const subcommands = [...(command ? command.commands : app.commands).values()];
+    for (const sub of subcommands.filter((c) => !c.hidden)) {
+      const base = [...path, sub.name].join('__').replace(/[^A-Za-z0-9_]/g, '_');
+      let childId = base;
+      for (let n = 2; used.has(childId); n++) childId = `${base}_${n}`;
+      used.add(childId);
+      level.children.push({ command: sub, id: childId });
+      visit(childId, [...path, sub.name], sub);
+    }
+  };
+  visit('root', [], undefined);
+  return levels;
+}
+
+/** Name and aliases of a command */
+function commandNames(command: Command): string[] {
+  return [command.name, ...command.aliases];
+}
+
+/** Flag words of an option: `-a` and `--name` */
+function optionFlags(option: OptionDef): string[] {
+  return option.alias ? [`-${option.alias}`, `--${option.name}`] : [`--${option.name}`];
+}
+
+/** Whether a command takes positional arguments (completed as files) */
+function hasArguments(level: CompletionLevel): boolean {
+  return (level.command?.arguments.length ?? 0) > 0;
+}
+
+/** Single-quoted POSIX (bash/zsh) word */
+function shQuote(text: string): string {
+  return `'${text.replace(/'/g, "'\\''")}'`;
+}
+
+/**
+ * Generate Bash completion script. The current level is found by walking the
+ * words typed so far through subcommand names and aliases.
  */
 function generateBashCompletion(app: CLI): string {
   const name = app.name;
-  const commands = Array.from(app.commands.values()).filter((c) => !c.hidden);
+  const fn = `_${name.replace(/[^A-Za-z0-9_]/g, '_')}_completions`;
+  const levels = completionLevels(app);
 
-  const commandNames = commands.map((c) => c.name).join(' ');
-  const commandCompletions = commands
-    .map((cmd) => {
-      const options = cmd.options
-        .filter((o) => !o.hidden)
-        .map((o) => `--${o.name}${o.alias ? ` -${o.alias}` : ''}`)
-        .join(' ');
-      return `      ${cmd.name})
-        COMPREPLY=($(compgen -W "${options}" -- "\${cur}"))
-        return 0
-        ;;`;
+  const transitions = levels.flatMap((level) =>
+    level.children.map(({ command, id }) => {
+      const patterns = commandNames(command)
+        .map((n) => shQuote(`${level.id}:${n}`))
+        .join('|');
+      return `      ${patterns}) level=${id} ;;`;
     })
-    .join('\n');
+  );
+  const valueOptions = levels.flatMap((level) => {
+    const patterns = level.options
+      .filter(takesValue)
+      .flatMap(optionFlags)
+      .map((flag) => shQuote(`${level.id}:${flag}`));
+    return patterns.length > 0 ? [`    ${patterns.join('|')}) files=1 ;;`] : [];
+  });
+  const wordLists = levels.map((level) => {
+    const words = [
+      ...level.children.flatMap(({ command }) => commandNames(command)),
+      ...level.options.flatMap(optionFlags),
+    ];
+    return `    ${level.id}) words=${shQuote(words.join(' '))}${hasArguments(level) ? '; files=1' : ''} ;;`;
+  });
 
   return `# Bash completion for ${name}
 # Add to ~/.bashrc or ~/.bash_completion
 
-_${name.replace(/-/g, '_')}_completions() {
-  local cur prev words cword
-  _init_completion || return
+${fn}() {
+  local cur=\${COMP_WORDS[COMP_CWORD]}
+  local prev=\${COMP_WORDS[COMP_CWORD-1]}
+  local level=root words='' files=0 i
+  for ((i = 1; i < COMP_CWORD; i++)); do
+    case "$level:\${COMP_WORDS[i]}" in
+${transitions.join('\n')}
+    esac
+  done
 
-  local commands="${commandNames}"
-
-  case "\${cword}" in
-    1)
-      COMPREPLY=($(compgen -W "\${commands}" -- "\${cur}"))
-      return 0
-      ;;
-    *)
-      case "\${words[1]}" in
-${commandCompletions}
-      esac
-      ;;
+  # The word after an option that takes a value: complete files
+  case "$level:$prev" in
+${valueOptions.join('\n')}
   esac
+  if [ "$files" = 1 ] && [ "\${cur:0:1}" != - ]; then
+    COMPREPLY=($(compgen -f -- "$cur"))
+    return 0
+  fi
+
+  case $level in
+${wordLists.join('\n')}
+  esac
+  COMPREPLY=($(compgen -W "$words" -- "$cur"))
+  if [ "$files" = 1 ]; then
+    COMPREPLY+=($(compgen -f -- "$cur"))
+  fi
+  return 0
 }
 
-complete -F _${name.replace(/-/g, '_')}_completions ${name}
+complete -F ${fn} ${shQuote(name)}
 `;
 }
 
@@ -79,7 +156,7 @@ function zshQuote(text: string | undefined): string | undefined {
 
 /**
  * Escape text used inside an `_arguments` spec or a `_describe` name, where
- * `\\`, `[`, `]` and `:` are special.
+ * `\`, `[`, `]` and `:` are special.
  */
 function zshSpecEscape(text: string): string {
   return text.replace(/[\\[\]:]/g, '\\$&');
@@ -92,54 +169,40 @@ function takesValue(option: OptionDef): boolean {
 
 /** `_arguments` specs for options: `-a` and `--name` exclude each other */
 function zshOptionSpecs(options: OptionDef[]): string[] {
-  return options
-    .filter((o) => !o.hidden)
-    .flatMap((o) => {
-      const names = o.alias ? [`-${o.alias}`, `--${o.name}`] : [`--${o.name}`];
-      const group = o.alias ? `(${names.join(' ')})` : '';
-      const desc = zshSpecEscape(o.description || o.name);
-      const value = takesValue(o) ? `:${zshSpecEscape(o.name)}: ` : '';
-      return names.map((n) => `'${zshQuote(`${group}${zshSpecEscape(n)}[${desc}]${value}`)}'`);
-    });
+  return options.flatMap((o) => {
+    const names = optionFlags(o);
+    const group = o.alias ? `(${names.join(' ')})` : '';
+    const desc = zshSpecEscape(o.description || o.name);
+    const value = takesValue(o) ? `:${zshSpecEscape(o.name)}: ` : '';
+    return names.map((n) => `'${zshQuote(`${group}${zshSpecEscape(n)}[${desc}]${value}`)}'`);
+  });
 }
 
 /**
- * Generate Zsh completion script: one function per command with
+ * Generate Zsh completion script: one function per command level with
  * subcommands (names and aliases), global and command options.
  */
 function generateZshCompletion(app: CLI): string {
   const name = app.name;
   const base = `_${name.replace(/[^A-Za-z0-9_]/g, '_')}`;
-  const used = new Set<string>([base]);
-  const functions: string[] = [];
+  const fnName = (id: string): string => (id === 'root' ? base : `${base}__${id}`);
 
-  const functionName = (path: string[]): string => {
-    const candidate = `${base}__${path.join('__').replace(/[^A-Za-z0-9_]/g, '_')}`;
-    let unique = candidate;
-    for (let n = 2; used.has(unique); n++) unique = `${candidate}_${n}`;
-    used.add(unique);
-    return unique;
-  };
-
-  const emit = (fn: string, path: string[], command: Command | undefined): void => {
-    const options = command ? [...app.options, ...command.options] : app.options;
-    const subcommands = [...(command ? command.commands : app.commands).values()].filter(
-      (c) => !c.hidden
-    );
-    const specs = zshOptionSpecs(options);
+  const functions = completionLevels(app).map((level) => {
+    const specs = zshOptionSpecs(level.options);
     const body: string[] = [];
 
-    if (subcommands.length > 0) {
-      const entries = subcommands.flatMap((c) =>
-        [c.name, ...c.aliases].map(
-          (n) => `        '${zshQuote(`${zshSpecEscape(n)}:${c.description || c.name}`)}'`
+    if (level.children.length > 0) {
+      const entries = level.children.flatMap(({ command }) =>
+        commandNames(command).map(
+          (n) =>
+            `        '${zshQuote(`${zshSpecEscape(n)}:${command.description || command.name}`)}'`
         )
       );
-      const cases = subcommands.map((c) => {
-        const child = functionName([...path, c.name]);
-        emit(child, [...path, c.name], c);
-        const patterns = [c.name, ...c.aliases].map((n) => `'${zshQuote(n)}'`).join('|');
-        return `        ${patterns}) ${child} ;;`;
+      const cases = level.children.map(({ command, id }) => {
+        const patterns = commandNames(command)
+          .map((n) => `'${zshQuote(n)}'`)
+          .join('|');
+        return `        ${patterns}) ${fnName(id)} ;;`;
       });
       body.push(
         '  local curcontext="$curcontext" state line',
@@ -165,8 +228,7 @@ function generateZshCompletion(app: CLI): string {
         '  esac'
       );
     } else {
-      const positional = command && command.arguments.length > 0 ? ["'*: :_files'"] : [];
-      const all = [...specs, ...positional];
+      const all = [...specs, ...(hasArguments(level) ? ["'*: :_files'"] : [])];
       if (all.length === 0) body.push('  return 1');
       else
         body.push(
@@ -175,58 +237,98 @@ function generateZshCompletion(app: CLI): string {
         );
     }
 
-    functions.push(`${fn}() {\n${body.join('\n')}\n}`);
-  };
-
-  emit(base, [], undefined);
+    return `${fnName(level.id)}() {\n${body.join('\n')}\n}`;
+  });
 
   return `#compdef ${name}
 # Zsh completion for ${name}
 # Add to ~/.zshrc or place in $fpath
 
-${functions.reverse().join('\n\n')}
+${functions.join('\n\n')}
 
 ${base} "$@"
 `;
 }
 
+/** Single-quoted fish word: `\` and `'` are escaped with a backslash */
+function fishQuote(text: string): string {
+  return `'${text.replace(/[\\']/g, '\\$&')}'`;
+}
+
 /**
- * Generate Fish completion script
+ * Generate Fish completion script. A helper function finds the current level
+ * by walking the tokens typed so far through subcommand names and aliases.
  */
 function generateFishCompletion(app: CLI): string {
   const name = app.name;
-  const commands = Array.from(app.commands.values()).filter((c) => !c.hidden);
+  const prefix = `__fish_${name.replace(/[^A-Za-z0-9_]/g, '_')}`;
+  const levels = completionLevels(app);
+  const complete = `complete -c ${fishQuote(name)}`;
+  const at = (id: string): string => `-n ${fishQuote(`${prefix}_at ${id}`)}`;
 
-  const commandCompletions = commands
-    .map((cmd) => {
-      const desc = cmd.description?.replace(/'/g, "\\'") || cmd.name;
-      return `complete -c ${name} -n __fish_use_subcommand -a ${cmd.name} -d '${desc}'`;
+  const transitions = levels.flatMap((level) =>
+    level.children.map(({ command, id }) => {
+      const tests = commandNames(command)
+        .map((n) => `test "$level:$w" = ${fishQuote(`${level.id}:${n}`)}`)
+        .join('; or ');
+      return [tests, `            set level ${id}`];
     })
-    .join('\n');
+  );
+  const walker = transitions.flatMap(([tests, body], i) => [
+    `        ${i === 0 ? 'if' : 'else if'} ${tests}`,
+    body!,
+  ]);
+  if (walker.length > 0) walker.push('        end');
 
-  const optionCompletions = commands
-    .flatMap((cmd) => {
-      return cmd.options
-        .filter((o) => !o.hidden)
-        .map((o) => {
-          const desc = o.description?.replace(/'/g, "\\'") || o.name;
-          const short = o.alias ? `-s ${o.alias} ` : '';
-          return `complete -c ${name} -n "__fish_seen_subcommand_from ${cmd.name}" ${short}-l ${o.name} -d '${desc}'`;
-        });
-    })
-    .join('\n');
+  const option = (o: OptionDef, condition: string): string =>
+    [
+      complete,
+      condition,
+      o.alias ? `${o.alias.length === 1 ? '-s' : '-o'} ${fishQuote(o.alias)}` : '',
+      `-l ${fishQuote(o.name)}`,
+      takesValue(o) ? '-r -F' : '',
+      `-d ${fishQuote(o.description || o.name)}`,
+    ]
+      .filter(Boolean)
+      .join(' ');
+
+  const sections = levels.map((level) => {
+    const lines = [`# ${level.id}`];
+    for (const { command } of level.children) {
+      for (const n of commandNames(command)) {
+        lines.push(
+          `${complete} ${at(level.id)} -a ${fishQuote(n)} -d ${fishQuote(command.description || command.name)}`
+        );
+      }
+    }
+    // Global options (root, no condition) complete at every level
+    const own = level.command ? level.command.options.filter((o) => !o.hidden) : level.options;
+    for (const o of own) lines.push(option(o, level.command ? at(level.id) : ''));
+    if (hasArguments(level)) lines.push(`${complete} ${at(level.id)} -F`);
+    return lines.join('\n');
+  });
 
   return `# Fish completion for ${name}
 # Add to ~/.config/fish/completions/${name}.fish
 
+function ${prefix}_level
+    set -l tokens (commandline -opc)
+    set -e tokens[1]
+    set -l level root
+    for w in $tokens
+${walker.join('\n')}
+    end
+    echo $level
+end
+
+function ${prefix}_at
+    test (${prefix}_level) = $argv[1]
+end
+
 # Disable file completion by default
-complete -c ${name} -f
+${complete} -f
 
-# Commands
-${commandCompletions}
-
-# Options
-${optionCompletions}
+${sections.join('\n\n')}
 `;
 }
 

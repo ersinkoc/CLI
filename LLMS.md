@@ -231,13 +231,17 @@ import { colorPlugin, spinnerPlugin, loggerPlugin } from '@oxog/cli/plugins';
 app.use(colorPlugin()).use(spinnerPlugin()).use(loggerPlugin());
 ```
 
-#### `.run(argv?: string[]): void`
+#### `.run(argv?: string[]): Promise<void>` / `.runAsync(argv?: string[]): Promise<void>`
 
-Run the CLI application.
+Run the CLI application. Both return a promise that settles when the command is done; with
+`exitOnError: false` it rejects with the error (already reported on stderr). `run()` can be
+called without awaiting: an ignored promise never becomes an unhandled rejection. Prefer
+`await app.runAsync()` whenever you need the result.
 
 ```typescript
 app.run(); // Uses process.argv.slice(2)
 app.run(['build', '--output', 'dist']); // Custom arguments
+await app.runAsync(['build']); // Preferred when awaiting / catching
 ```
 
 ---
@@ -438,6 +442,8 @@ Errors thrown by a plugin's `onInit` are handled like command errors (`errorHand
 action later finishes), runs every plugin's `onDestroy` once (last registered first; a throwing
 hook goes to its `onError`), then exits with 130 (`SIGINT`) or 143 (`SIGTERM`). A second
 signal exits immediately. Pass `handleSignals: false` to keep Node's default behaviour.
+Ctrl+C in a prompt (raw mode, so no real signal) rejects with `UserCancelledError` (exit code
+130); when the action does not catch it, the same teardown runs and the process exits 130.
 
 #### `ArgumentDef`
 
@@ -808,8 +814,9 @@ app.use(completionPlugin());
 //   myapp completion zsh > ~/.zshrc
 //   myapp completion fish > ~/.config/fish/completions/myapp.fish
 //   myapp completion --install   # Show installation instructions
-// zsh completes nested subcommands, command aliases, global and command options
-// (and that an option takes a value); hidden commands and options are left out.
+// bash, zsh and fish complete nested subcommands, command aliases, global and command
+// options (and files after an option that takes a value); fish and zsh show descriptions.
+// Hidden commands and options are left out. The bash script needs no bash-completion package.
 
 // Programmatic access
 app.command('setup').action(({ completion }) => {
