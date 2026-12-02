@@ -234,7 +234,9 @@ export function parseOptions(
   }
 
   // Remaining tokens: positional arguments that were not consumed as option values
-  const remaining = tokens.filter((t, index) => t.type === TokenType.Argument && !consumed.has(index));
+  const remaining = tokens.filter(
+    (t, index) => t.type === TokenType.Argument && !consumed.has(index)
+  );
 
   return { values, remaining, errors, unknown };
 }

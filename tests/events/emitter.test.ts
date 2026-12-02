@@ -329,9 +329,7 @@ describe('Emitter', () => {
 
     it('should throw on empty event name in emitAsync()', async () => {
       const emitter = new Emitter<TestEvents>();
-      await expect(emitter.emitAsync('', 'x')).rejects.toThrow(
-        'Invalid event name'
-      );
+      await expect(emitter.emitAsync('', 'x')).rejects.toThrow('Invalid event name');
     });
 
     it('should throw on invalid handler in prependListener()', () => {
@@ -343,9 +341,7 @@ describe('Emitter', () => {
 
     it('should throw on invalid event in prependOnceListener()', () => {
       const emitter = new Emitter<TestEvents>();
-      expect(() => emitter.prependOnceListener('', () => {})).toThrow(
-        'Invalid event name'
-      );
+      expect(() => emitter.prependOnceListener('', () => {})).toThrow('Invalid event name');
     });
   });
 

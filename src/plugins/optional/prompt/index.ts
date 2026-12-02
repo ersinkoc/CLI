@@ -448,7 +448,7 @@ class PromptImpl implements PromptUtils {
       if (typeof c === 'string') {
         return { value: c as unknown as T, label: c, selected: false };
       }
-      return { ...(c), selected: false };
+      return { ...c, selected: false };
     });
 
     let cursorIndex = 0;

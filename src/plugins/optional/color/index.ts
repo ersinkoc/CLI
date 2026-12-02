@@ -58,9 +58,7 @@ export function colorPlugin(): CLIPlugin {
  * resolves to null.
  */
 // eslint-disable-next-line @typescript-eslint/require-await -- keeps the historical Promise-returning contract
-export async function getPigment(
-  options?: PigmentOptions
-): Promise<Pigment> {
+export async function getPigment(options?: PigmentOptions): Promise<Pigment> {
   return createPigment(options);
 }
 

@@ -344,7 +344,9 @@ export class ConfigLoader {
           } else if (ext === '.js') {
             // Dynamic import for JS config
             const { pathToFileURL } = await import('url');
-            const module = (await import(pathToFileURL(filePath).href)) as { default?: Record<string, unknown> };
+            const module = (await import(pathToFileURL(filePath).href)) as {
+              default?: Record<string, unknown>;
+            };
             fileConfig = module.default || module;
           } else if (fileName === '.env') {
             fileConfig = parseEnv(content);
@@ -395,7 +397,11 @@ export class ConfigLoader {
       if (!parts.every(isSafeKey)) continue;
       let obj = envConfig;
       for (let i = 0; i < parts.length - 1; i++) {
-        if (!hasOwn(obj, parts[i]!) || typeof obj[parts[i]!] !== 'object' || obj[parts[i]!] === null) {
+        if (
+          !hasOwn(obj, parts[i]!) ||
+          typeof obj[parts[i]!] !== 'object' ||
+          obj[parts[i]!] === null
+        ) {
           obj[parts[i]!] = {};
         }
         obj = obj[parts[i]!] as Record<string, unknown>;

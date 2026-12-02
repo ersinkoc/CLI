@@ -43,7 +43,9 @@ export function parseArguments(tokens: Token[], definitions: ArgumentDef[]): Par
   const remaining: Token[] = [];
 
   // Filter only argument tokens
-  const argTokens = tokens.filter((t) => t.type === TokenType.Argument || t.type === TokenType.Value);
+  const argTokens = tokens.filter(
+    (t) => t.type === TokenType.Argument || t.type === TokenType.Value
+  );
 
   let tokenIndex = 0;
   let defIndex = 0;
