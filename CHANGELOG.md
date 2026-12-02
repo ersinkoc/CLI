@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.2] - 2026-12-02
+
 ### Added
 
 - **`UserCancelledError`.** Prompts reject with it (still an `Error` with the message
