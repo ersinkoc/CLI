@@ -7,7 +7,32 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **Signal handling.** `SIGINT` / `SIGTERM` while a command runs now emit `command:after` once
+  (with `signal` set), run every plugin's `onDestroy` once (last registered first), and exit
+  with 130 / 143; a second signal exits immediately. On by default unless `exitOnError: false`;
+  opt out with `handleSignals: false`. Before, the process died without running any hook.
+- **Hidden commands and options, and help examples.** `.hidden()` on a command (or
+  `hidden: true` in object config) and `{ hidden: true }` on an option leave them out of help,
+  "Did you mean" suggestions and completion scripts; they still run and parse. `.example()` on a
+  command, `examples` in object config and `CLIOptions.examples` add an `Examples:` section.
+- **Help wraps to the terminal width.** Descriptions are word-wrapped to `process.stdout.columns`
+  (80 when not a terminal) with continuation lines aligned; emoji and East Asian wide characters
+  count as two columns. On very narrow terminals the description moves under the name.
+
 ### Fixed
+
+- **A plugin `onInit` error escaped as an unhandled rejection.** `run()` printed a raw stack
+  trace and exited 1 (ignoring `errorHandler`, the `error` event and `error.exitCode`), and
+  `runAsync()` rejected without the usual reporting. Init errors are now handled like command
+  errors.
+- **zsh completion specs.** Options with a short alias were emitted as a literal
+  `{-f,--force}` (brace expansion does not happen inside quotes), so neither flag completed;
+  `[`, `]`, `:` and `\` in descriptions broke the `_arguments` spec; value-taking options were
+  completed as flags; nested subcommands and command aliases were not completed. The script now
+  has one function per command level with escaped specs, `(-f --force)` exclusion groups and
+  value markers.
 
 - **`configPlugin()` merged config files into `defaults`.** Nested objects from `defaults` were
   shared with the loaded config, so values from the config file (and environment) were written

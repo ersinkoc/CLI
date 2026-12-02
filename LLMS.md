@@ -298,6 +298,24 @@ Add command aliases.
 app.command('install').alias('i', 'add'); // Can use: myapp install, myapp i, myapp add
 ```
 
+#### `.hidden(hidden = true): this` / `.example(example: string): this`
+
+Hide a command from help, "Did you mean" suggestions and completion scripts (it still runs),
+and add usage examples to its help (an `Examples:` section). Options take `{ hidden: true }`;
+object-config commands take `hidden` and `examples`, and `CLIOptions.examples` adds examples to
+the app help.
+
+```typescript
+app.command('debug').hidden().action(dump);
+app
+  .command('build')
+  .example('myapp build --watch')
+  .option('--trace', 'Internal tracing', { hidden: true });
+```
+
+Help descriptions are word-wrapped to the terminal width (`process.stdout.columns`, 80 when
+output is not a terminal); emoji and East Asian wide characters count as two columns.
+
 #### `.action(handler: ActionHandler): this`
 
 Set the action handler.
@@ -401,10 +419,25 @@ interface CLIOptions {
   helpFormatter?: (context: HelpContext) => string;
   /** Custom error handler function */
   errorHandler?: (error: CLIError) => never | void;
+  /** Call process.exit() on errors (default: true) */
+  exitOnError?: boolean;
+  /** Handle SIGINT/SIGTERM while a command runs (default: exitOnError) */
+  handleSignals?: boolean;
+  /** Usage examples for the app help */
+  examples?: string[];
   /** Initial plugins to load */
   plugins?: CLIPlugin[];
 }
 ```
+
+Errors thrown by a plugin's `onInit` are handled like command errors (`errorHandler`, the
+`error` event, `error.exitCode`; `runAsync()` rejects when `exitOnError` is `false`).
+
+**Signals.** With `handleSignals` on (the default unless `exitOnError: false`), `SIGINT` or
+`SIGTERM` during a command emits `command:after` once with `signal` set (not again when the
+action later finishes), runs every plugin's `onDestroy` once (last registered first; a throwing
+hook goes to its `onError`), then exits with 130 (`SIGINT`) or 143 (`SIGTERM`). A second
+signal exits immediately. Pass `handleSignals: false` to keep Node's default behaviour.
 
 #### `ArgumentDef`
 
@@ -453,6 +486,8 @@ interface OptionDef {
   coerce?: (value: string) => unknown;
   /** Whether option supports --no-xxx negation */
   negatable?: boolean;
+  /** Leave out of help and completion scripts (still parsed) */
+  hidden?: boolean;
 }
 ```
 
@@ -773,6 +808,8 @@ app.use(completionPlugin());
 //   myapp completion zsh > ~/.zshrc
 //   myapp completion fish > ~/.config/fish/completions/myapp.fish
 //   myapp completion --install   # Show installation instructions
+// zsh completes nested subcommands, command aliases, global and command options
+// (and that an option takes a value); hidden commands and options are left out.
 
 // Programmatic access
 app.command('setup').action(({ completion }) => {

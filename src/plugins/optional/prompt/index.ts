@@ -22,6 +22,7 @@ import type {
   PromptDateOptions as WizardDateOptions,
   PromptEditorOptions as WizardEditorOptions,
 } from '../../../types.js';
+import { graphemes, graphemeWidth } from '../../../utils/width.js';
 import { colors } from '../../../utils/ansi.js';
 import { fuzzyFilter } from '../../../utils/fuzzy.js';
 import { CLIError } from '../../../errors/cli-error.js';
@@ -64,29 +65,6 @@ function assertInteractive(message: string): void {
       1
     );
   }
-}
-
-/**
- * Split text into user-perceived characters (grapheme clusters), so an emoji,
- * a flag or a letter with a combining accent is edited as one character.
- */
-function graphemes(text: string): string[] {
-  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
-    return Array.from(
-      new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text),
-      (s) => s.segment
-    );
-  }
-  return Array.from(text); // code points: never splits a surrogate pair
-}
-
-/** Terminal columns of one grapheme: 2 for emoji and East Asian wide characters. */
-function graphemeWidth(grapheme: string): number {
-  return /\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6\u{20000}-\u{3FFFD}]/u.test(
-    grapheme
-  )
-    ? 2
-    : 1;
 }
 
 /** Text with control characters (C0, DEL, C1) removed. */

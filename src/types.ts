@@ -308,6 +308,17 @@ export interface CLIOptions {
    */
   errorHandler?: (error: CLIError) => never | void;
 
+  /**
+   * Handle `SIGINT` / `SIGTERM` while a command runs (default: the value of
+   * `exitOnError`, so `true` unless the CLI is used as a library).
+   * On the first signal, `command:after` is emitted with `signal` set (once,
+   * even if the action finishes later) and every plugin's `onDestroy` runs once,
+   * last registered first; then the process exits with 130 (`SIGINT`) or 143
+   * (`SIGTERM`). A second signal exits immediately. Set `false` to keep
+   * Node's default signal behaviour or handle signals yourself.
+   */
+  handleSignals?: boolean;
+
   /** Initial plugins to load */
   plugins?: CLIPlugin[];
 
@@ -322,6 +333,9 @@ export interface CLIOptions {
    * Keyed by option name; alternative to `.option()` chaining.
    */
   options?: Record<string, Omit<OptionDef, 'name'>>;
+
+  /** Usage examples shown in the app help, one per line, e.g. `"myapp build --watch"` */
+  examples?: string[];
 }
 
 /**
@@ -369,6 +383,12 @@ export interface CommandDef {
 
   /** Command-specific middleware */
   middleware?: Middleware[];
+
+  /** Leave the command out of help, suggestions and completion scripts (it still runs) */
+  hidden?: boolean;
+
+  /** Usage examples shown in the command's help, one per line, e.g. `"myapp build --watch"` */
+  examples?: string[];
 }
 
 /**
@@ -456,6 +476,9 @@ export interface OptionDef {
 
   /** Whether option supports --no-xxx negation */
   negatable?: boolean;
+
+  /** Leave the option out of help output and completion scripts (it still parses) */
+  hidden?: boolean;
 }
 
 /**
@@ -786,6 +809,12 @@ export interface Command {
   /** Command middleware */
   middleware: Middleware[];
 
+  /** Whether the command is left out of help, suggestions and completion scripts */
+  hidden?: boolean;
+
+  /** Usage examples shown in the command's help */
+  examples?: string[];
+
   /**
    * Add a subcommand
    * @param name - Command name
@@ -835,6 +864,19 @@ export interface CommandBuilder {
    * @param aliases - One or more aliases
    */
   alias(...aliases: string[]): this;
+
+  /**
+   * Leave the command out of help, suggestions and completion scripts.
+   * It still runs when invoked by name.
+   * @param hidden - Defaults to `true`
+   */
+  hidden(hidden?: boolean): this;
+
+  /**
+   * Add a usage example to the command's help (call once per example)
+   * @param example - e.g. `"myapp build --watch"`
+   */
+  example(example: string): this;
 
   /**
    * Set action handler
@@ -1033,6 +1075,11 @@ export interface CommandAfterEvent {
   context: ActionContext;
   /** Result from the action (if any) */
   result?: unknown;
+  /**
+   * Set when the command was interrupted by `SIGINT` or `SIGTERM` (see
+   * `CLIOptions.handleSignals`); the action has not finished.
+   */
+  signal?: 'SIGINT' | 'SIGTERM';
 }
 
 /**

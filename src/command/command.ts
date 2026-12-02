@@ -48,6 +48,12 @@ export class Command implements ICommand {
   /** Command middleware */
   middleware: Middleware[] = [];
 
+  /** Left out of help, suggestions and completion scripts */
+  hidden = false;
+
+  /** Usage examples shown in the command's help */
+  examples: string[] = [];
+
   constructor(name: string) {
     this.name = name;
   }

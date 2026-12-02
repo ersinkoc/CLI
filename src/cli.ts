@@ -25,7 +25,15 @@ import {
 } from './errors/cli-error.js';
 import { findBestMatch } from './utils/levenshtein.js';
 import { buildCommandInto } from './api/build.js';
-import { buildCommandHelp, formatOptionFlags } from './command/help-text.js';
+import {
+  buildCommandHelp,
+  examplesSection,
+  formatOptionFlags,
+  formatRow,
+} from './command/help-text.js';
+
+/** Signals handled while a command runs (see `CLIOptions.handleSignals`) */
+type InterruptSignal = 'SIGINT' | 'SIGTERM';
 
 /**
  * CLI application class
@@ -42,6 +50,9 @@ export class CLIImplementation implements CLI {
   private _strict = false;
   private _exitOnError = true;
   private _errorHandler?: CLIOptions['errorHandler'];
+  private _handleSignals: boolean;
+  /** Set once plugin `onDestroy` hooks have run after a signal */
+  private destroyed = false;
   private root: Command;
   /** Sibling command names used for "Did you mean" suggestions */
   private suggestionCandidates?: string[];
@@ -83,6 +94,12 @@ export class CLIImplementation implements CLI {
    */
   _helpFormatter?: (context: HelpContext) => string;
 
+  /**
+   * Usage examples from `CLIOptions.examples`.
+   * @internal - Read by the help formatters
+   */
+  _examples: string[];
+
   constructor(options: CLIOptions) {
     this.name = options.name;
     this._version = options.version ?? '0.0.0';
@@ -90,7 +107,9 @@ export class CLIImplementation implements CLI {
     this._strict = options.strict ?? false;
     this._exitOnError = options.exitOnError ?? true;
     this._errorHandler = options.errorHandler;
+    this._handleSignals = options.handleSignals ?? this._exitOnError;
     this._helpFormatter = options.helpFormatter;
+    this._examples = options.examples ?? [];
 
     this.kernel = new CLIKernelImpl();
     this.root = new Command(options.name);
@@ -186,15 +205,25 @@ export class CLIImplementation implements CLI {
     const args = argv ?? process.argv.slice(2);
     // Set app in context so plugins can access it during initialization
     this.kernel.setContextValue('app', this);
-    void this.kernel.initialize().then(() => this.execute(args));
+    void this.initializeAndExecute(args);
   }
 
   async runAsync(argv?: string[]): Promise<void> {
     const args = argv ?? process.argv.slice(2);
     // Set app in context so plugins can access it during initialization
     this.kernel.setContextValue('app', this);
-    await this.kernel.initialize();
-    await this.execute(args);
+    await this.initializeAndExecute(args);
+  }
+
+  private async initializeAndExecute(argv: string[]): Promise<void> {
+    try {
+      await this.kernel.initialize();
+    } catch (error) {
+      // A failing plugin `onInit` is reported like any other error
+      await this.handleError(error as Error);
+      return;
+    }
+    await this.execute(argv);
   }
 
   private async execute(argv: string[]): Promise<void> {
@@ -217,10 +246,9 @@ export class CLIImplementation implements CLI {
         !command.action &&
         command.arguments.length === 0
       ) {
-        this.suggestionCandidates = [...command.commands.values()].flatMap((c) => [
-          c.name,
-          ...c.aliases,
-        ]);
+        this.suggestionCandidates = [...command.commands.values()]
+          .filter((c) => !c.hidden)
+          .flatMap((c) => [c.name, ...c.aliases]);
         throw new UnknownCommandError(unmatched.value);
       }
 
@@ -394,6 +422,80 @@ export class CLIImplementation implements CLI {
   }
 
   private async executeCommand(command: Command, context: ActionContext): Promise<void> {
+    let afterEmitted = false;
+    const emitAfter = async (signal?: InterruptSignal): Promise<void> => {
+      if (afterEmitted) return;
+      afterEmitted = true;
+      await this.kernel.emit(
+        'command:after',
+        signal ? { command, context, signal } : { command, context }
+      );
+    };
+    const signals = this._handleSignals ? this.watchSignals(emitAfter) : undefined;
+    try {
+      await this.runCommandChain(command, context);
+      await emitAfter();
+    } finally {
+      signals?.stop();
+      // Interrupted: let the signal teardown finish and exit the process
+      await signals?.teardown();
+    }
+  }
+
+  /**
+   * While a command runs, SIGINT / SIGTERM run `command:after` (with `signal`)
+   * and every plugin's `onDestroy` once, then exit with 130 / 143.
+   * A second signal during that teardown exits immediately.
+   */
+  private watchSignals(emitAfter: (signal: InterruptSignal) => Promise<void>): {
+    stop: () => void;
+    teardown: () => Promise<void> | undefined;
+  } {
+    const exitCodes: Record<InterruptSignal, number> = { SIGINT: 130, SIGTERM: 143 };
+    let teardown: Promise<void> | undefined;
+    const onSignal = (signal: InterruptSignal): void => {
+      const code = exitCodes[signal];
+      if (teardown) {
+        process.exit(code);
+        return;
+      }
+      teardown = (async () => {
+        try {
+          await emitAfter(signal);
+        } catch {
+          // Teardown continues: the process is exiting anyway
+        }
+        await this.destroyPlugins();
+        process.exit(code);
+      })();
+    };
+    for (const signal of Object.keys(exitCodes)) process.on(signal, onSignal);
+    return {
+      stop: () => {
+        for (const signal of Object.keys(exitCodes)) process.off(signal, onSignal);
+      },
+      teardown: () => teardown,
+    };
+  }
+
+  /** Run every plugin's `onDestroy` once, last registered first. */
+  private async destroyPlugins(): Promise<void> {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    for (const plugin of this.kernel.list().reverse()) {
+      try {
+        await plugin.onDestroy?.();
+      } catch (error) {
+        try {
+          plugin.onError?.(error as Error);
+        } catch {
+          // A failing error hook must not stop the remaining teardown
+        }
+      }
+    }
+  }
+
+  private async runCommandChain(command: Command, context: ActionContext): Promise<void> {
     await this.kernel.emit('command:before', { command, context });
 
     // Global middleware (middleware plugin), then command middleware, then the
@@ -421,8 +523,6 @@ export class CLIImplementation implements CLI {
     // A middleware that returns without calling next() skips the rest of the
     // chain, but (as before) does not prevent the action; only throwing does.
     await runAction();
-
-    await this.kernel.emit('command:after', { command, context });
   }
 
   private async handleError(error: Error): Promise<void> {
@@ -469,7 +569,9 @@ export class CLIImplementation implements CLI {
   }
 
   private suggestCommand(name: string): string | undefined {
-    const candidates = this.suggestionCandidates ?? Array.from(this.commands.keys());
+    const candidates =
+      this.suggestionCandidates ??
+      [...this.commands.values()].filter((c) => !c.hidden).map((c) => c.name);
     return findBestMatch(name, candidates, 0.6);
   }
 
@@ -480,23 +582,26 @@ export class CLIImplementation implements CLI {
     lines.push(`Usage: ${this.name} [command] [options]`);
 
     // Commands
-    if (this.commands.size > 0) {
+    const commands = [...this.commands.values()].filter((cmd) => !cmd.hidden);
+    if (commands.length > 0) {
       lines.push('');
       lines.push('Commands:');
-      for (const cmd of this.commands.values()) {
-        lines.push(`  ${cmd.name.padEnd(20)} ${cmd.description || ''}`);
+      for (const cmd of commands) {
+        lines.push(...formatRow(cmd.name, cmd.description, 20, 1));
       }
     }
 
     // Options
-    if (this.options.length > 0) {
+    const options = this.options.filter((opt) => !opt.hidden);
+    if (options.length > 0) {
       lines.push('');
       lines.push('Options:');
-      for (const opt of this.options) {
-        const flags = formatOptionFlags(opt);
-        lines.push(`  ${flags.padEnd(20)} ${opt.description || ''}`);
+      for (const opt of options) {
+        lines.push(...formatRow(formatOptionFlags(opt), opt.description, 20, 1));
       }
     }
+
+    lines.push(...examplesSection(this._examples));
 
     return lines;
   }
@@ -600,6 +705,16 @@ class CommandBuilderImpl implements CommandBuilder {
 
   alias(...aliases: string[]): this {
     this._command.aliases.push(...aliases);
+    return this;
+  }
+
+  hidden(hidden = true): this {
+    this._command.hidden = hidden;
+    return this;
+  }
+
+  example(example: string): this {
+    this._command.examples.push(example);
     return this;
   }
 

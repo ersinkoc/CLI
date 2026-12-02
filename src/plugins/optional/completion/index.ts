@@ -3,7 +3,9 @@ import type {
   CLIPlugin,
   CLIKernel,
   CLI,
+  Command,
   CommandBeforeEvent,
+  OptionDef,
 } from '../../../types.js';
 import { ValidationError } from '../../../errors/cli-error.js';
 
@@ -25,12 +27,13 @@ export type ShellType = 'bash' | 'zsh' | 'fish';
  */
 function generateBashCompletion(app: CLI): string {
   const name = app.name;
-  const commands = Array.from(app.commands.values());
+  const commands = Array.from(app.commands.values()).filter((c) => !c.hidden);
 
   const commandNames = commands.map((c) => c.name).join(' ');
   const commandCompletions = commands
     .map((cmd) => {
       const options = cmd.options
+        .filter((o) => !o.hidden)
         .map((o) => `--${o.name}${o.alias ? ` -${o.alias}` : ''}`)
         .join(' ');
       return `      ${cmd.name})
@@ -75,63 +78,115 @@ function zshQuote(text: string | undefined): string | undefined {
 }
 
 /**
- * Generate Zsh completion script
+ * Escape text used inside an `_arguments` spec or a `_describe` name, where
+ * `\\`, `[`, `]` and `:` are special.
+ */
+function zshSpecEscape(text: string): string {
+  return text.replace(/[\\[\]:]/g, '\\$&');
+}
+
+/** Whether an option takes a value (mirrors the parser) */
+function takesValue(option: OptionDef): boolean {
+  return option.type !== 'boolean' && !(option.type === undefined && option.name.length === 1);
+}
+
+/** `_arguments` specs for options: `-a` and `--name` exclude each other */
+function zshOptionSpecs(options: OptionDef[]): string[] {
+  return options
+    .filter((o) => !o.hidden)
+    .flatMap((o) => {
+      const names = o.alias ? [`-${o.alias}`, `--${o.name}`] : [`--${o.name}`];
+      const group = o.alias ? `(${names.join(' ')})` : '';
+      const desc = zshSpecEscape(o.description || o.name);
+      const value = takesValue(o) ? `:${zshSpecEscape(o.name)}: ` : '';
+      return names.map((n) => `'${zshQuote(`${group}${zshSpecEscape(n)}[${desc}]${value}`)}'`);
+    });
+}
+
+/**
+ * Generate Zsh completion script: one function per command with
+ * subcommands (names and aliases), global and command options.
  */
 function generateZshCompletion(app: CLI): string {
   const name = app.name;
-  const commands = Array.from(app.commands.values());
+  const base = `_${name.replace(/[^A-Za-z0-9_]/g, '_')}`;
+  const used = new Set<string>([base]);
+  const functions: string[] = [];
 
-  const commandList = commands
-    .map((cmd) => {
-      const desc = zshQuote(cmd.description) || cmd.name;
-      return `    '${cmd.name}:${desc}'`;
-    })
-    .join(' \\\n');
+  const functionName = (path: string[]): string => {
+    const candidate = `${base}__${path.join('__').replace(/[^A-Za-z0-9_]/g, '_')}`;
+    let unique = candidate;
+    for (let n = 2; used.has(unique); n++) unique = `${candidate}_${n}`;
+    used.add(unique);
+    return unique;
+  };
 
-  const commandCases = commands
-    .map((cmd) => {
-      const options = cmd.options
-        .map((o) => {
-          const desc = zshQuote(o.description) || o.name;
-          const alias = o.alias ? `{-${o.alias},--${o.name}}` : `--${o.name}`;
-          return `        '${alias}[${desc}]'`;
-        })
-        .join(' \\\n');
+  const emit = (fn: string, path: string[], command: Command | undefined): void => {
+    const options = command ? [...app.options, ...command.options] : app.options;
+    const subcommands = [...(command ? command.commands : app.commands).values()].filter(
+      (c) => !c.hidden
+    );
+    const specs = zshOptionSpecs(options);
+    const body: string[] = [];
 
-      return `      ${cmd.name})
-        _arguments -s \\
-${options || "          '*:file:_files'"}
-        ;;`;
-    })
-    .join('\n');
+    if (subcommands.length > 0) {
+      const entries = subcommands.flatMap((c) =>
+        [c.name, ...c.aliases].map(
+          (n) => `        '${zshQuote(`${zshSpecEscape(n)}:${c.description || c.name}`)}'`
+        )
+      );
+      const cases = subcommands.map((c) => {
+        const child = functionName([...path, c.name]);
+        emit(child, [...path, c.name], c);
+        const patterns = [c.name, ...c.aliases].map((n) => `'${zshQuote(n)}'`).join('|');
+        return `        ${patterns}) ${child} ;;`;
+      });
+      body.push(
+        '  local curcontext="$curcontext" state line',
+        '  typeset -A opt_args',
+        '  _arguments -C \\',
+        ...specs.map((spec) => `    ${spec} \\`),
+        "    '1: :->command' \\",
+        "    '*:: :->args'",
+        '',
+        '  case $state in',
+        '    command)',
+        '      local -a commands',
+        '      commands=(',
+        ...entries,
+        '      )',
+        "      _describe -t commands 'command' commands",
+        '      ;;',
+        '    args)',
+        '      case $words[1] in',
+        ...cases,
+        '      esac',
+        '      ;;',
+        '  esac'
+      );
+    } else {
+      const positional = command && command.arguments.length > 0 ? ["'*: :_files'"] : [];
+      const all = [...specs, ...positional];
+      if (all.length === 0) body.push('  return 1');
+      else
+        body.push(
+          '  _arguments -s \\',
+          ...all.map((spec, i) => `    ${spec}${i < all.length - 1 ? ' \\' : ''}`)
+        );
+    }
+
+    functions.push(`${fn}() {\n${body.join('\n')}\n}`);
+  };
+
+  emit(base, [], undefined);
 
   return `#compdef ${name}
 # Zsh completion for ${name}
 # Add to ~/.zshrc or place in $fpath
 
-_${name.replace(/-/g, '_')}() {
-  local -a commands
-  commands=(
-${commandList}
-  )
+${functions.reverse().join('\n\n')}
 
-  _arguments -C \\
-    '1:command:->commands' \\
-    '*::arg:->args'
-
-  case "$state" in
-    commands)
-      _describe -t commands 'command' commands
-      ;;
-    args)
-      case "\${words[1]}" in
-${commandCases}
-      esac
-      ;;
-  esac
-}
-
-_${name.replace(/-/g, '_')} "$@"
+${base} "$@"
 `;
 }
 
@@ -140,7 +195,7 @@ _${name.replace(/-/g, '_')} "$@"
  */
 function generateFishCompletion(app: CLI): string {
   const name = app.name;
-  const commands = Array.from(app.commands.values());
+  const commands = Array.from(app.commands.values()).filter((c) => !c.hidden);
 
   const commandCompletions = commands
     .map((cmd) => {
@@ -151,11 +206,13 @@ function generateFishCompletion(app: CLI): string {
 
   const optionCompletions = commands
     .flatMap((cmd) => {
-      return cmd.options.map((o) => {
-        const desc = o.description?.replace(/'/g, "\\'") || o.name;
-        const short = o.alias ? `-s ${o.alias} ` : '';
-        return `complete -c ${name} -n "__fish_seen_subcommand_from ${cmd.name}" ${short}-l ${o.name} -d '${desc}'`;
-      });
+      return cmd.options
+        .filter((o) => !o.hidden)
+        .map((o) => {
+          const desc = o.description?.replace(/'/g, "\\'") || o.name;
+          const short = o.alias ? `-s ${o.alias} ` : '';
+          return `complete -c ${name} -n "__fish_seen_subcommand_from ${cmd.name}" ${short}-l ${o.name} -d '${desc}'`;
+        });
     })
     .join('\n');
 

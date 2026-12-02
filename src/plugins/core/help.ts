@@ -9,7 +9,14 @@ import type {
 } from '../../types.js';
 import { colors } from '../../utils/ansi.js';
 import { HelpRequestedExit } from '../../errors/cli-error.js';
-import { buildCommandHelp, commandPath, formatOptionFlags } from '../../command/help-text.js';
+import {
+  buildCommandHelp,
+  commandPath,
+  examplesSection,
+  formatOptionFlags,
+  formatRow,
+  wrapParagraph,
+} from '../../command/help-text.js';
 
 /**
  * Help plugin options
@@ -31,9 +38,10 @@ export interface HelpContext {
   commandDef?: Command;
 }
 
-/** CLI that may carry a `CLIOptions.helpFormatter` */
+/** CLI that may carry a `CLIOptions.helpFormatter` and `CLIOptions.examples` */
 interface HelpFormatterHost {
   _helpFormatter?: (context: AppHelpContext) => string;
+  _examples?: string[];
 }
 
 /**
@@ -125,7 +133,7 @@ function formatHelp(app: CLI): string {
   lines.push('');
   const description = app.description();
   if (description) {
-    lines.push(colors.bold(description));
+    lines.push(...wrapParagraph(description).map((line) => colors.bold(line)));
   } else {
     lines.push(colors.bold(app.name));
   }
@@ -136,24 +144,22 @@ function formatHelp(app: CLI): string {
   lines.push(`  $ ${app.name} [command] [options]`);
 
   // Commands
-  if (app.commands.size > 0) {
+  const commands = [...app.commands.values()].filter((cmd) => !cmd.hidden);
+  if (commands.length > 0) {
     lines.push('');
     lines.push(colors.underline('Commands:'));
-    for (const [name, cmd] of app.commands) {
-      const desc = cmd.description || '';
-      lines.push(`  ${colors.cyan(name.padEnd(15))}  ${desc}`);
+    for (const cmd of commands) {
+      lines.push(...formatRow(cmd.name, cmd.description, 15, 2, colors.cyan));
     }
   }
 
-  // Options
-  if (app.options.some((o) => o.name !== 'help')) {
+  // Options (help is listed in the Help section below)
+  const options = app.options.filter((o) => o.name !== 'help' && !o.hidden);
+  if (options.length > 0) {
     lines.push('');
     lines.push(colors.underline('Options:'));
-    for (const opt of app.options) {
-      if (opt.name === 'help') continue; // Listed in the Help section below
-      const flags = formatOptionFlags(opt);
-      const desc = opt.description || '';
-      lines.push(`  ${colors.yellow(flags.padEnd(20))}  ${desc}`);
+    for (const opt of options) {
+      lines.push(...formatRow(formatOptionFlags(opt), opt.description, 20, 2, colors.yellow));
     }
   }
 
@@ -163,7 +169,15 @@ function formatHelp(app: CLI): string {
   const helpOption = app.options.find((o) => o.name === 'help');
   const helpFlags =
     helpOption && !helpOption.alias ? '--help' : `-${helpOption?.alias ?? 'h'}, --help`;
-  lines.push(`  ${colors.yellow(helpFlags.padEnd(20))}  Show this help message`);
+  lines.push(...formatRow(helpFlags, 'Show this help message', 20, 2, colors.yellow));
+
+  lines.push(
+    ...examplesSection((app as CLI & HelpFormatterHost)._examples, {
+      heading: colors.underline,
+      name: colors.cyan,
+      flag: colors.yellow,
+    })
+  );
 
   lines.push('');
   return lines.join('\n');

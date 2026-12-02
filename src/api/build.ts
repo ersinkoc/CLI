@@ -23,6 +23,14 @@ export function buildCommandInto(cmd: Command, def: CommandDef): void {
     cmd.description = def.description;
   }
 
+  if (def.hidden !== undefined) {
+    cmd.hidden = def.hidden;
+  }
+
+  if (def.examples) {
+    cmd.examples.push(...def.examples);
+  }
+
   if (def.aliases) {
     cmd.aliases.push(...def.aliases);
   }
