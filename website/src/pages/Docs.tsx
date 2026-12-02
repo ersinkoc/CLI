@@ -202,7 +202,7 @@ Then compile with \`tsc\` (for example with \`"outDir": "dist"\` in \`tsconfig.j
     "my-cli": "./dist/cli.js"
   },
   "dependencies": {
-    "@oxog/cli": "^3.2.1"
+    "@oxog/cli": "^3.3.0"
   }
 }
 \`\`\`
