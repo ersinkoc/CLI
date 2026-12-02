@@ -107,8 +107,9 @@ export function tokenize(argv: string[]): Token[] {
       continue;
     }
 
-    // Check for short option (-o, -abc, -ovalue)
-    if (arg.startsWith('-')) {
+    // Check for short option (-o, -abc, -ovalue). A lone `-` is an argument
+    // (conventionally stdin/stdout), not an option.
+    if (arg.startsWith('-') && arg !== '-') {
       const name = arg.slice(1);
 
       // Check if it's a number (e.g., -123)

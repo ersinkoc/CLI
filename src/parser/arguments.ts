@@ -1,5 +1,6 @@
 import type { ArgumentDef } from '../types.js';
 import { TokenType, type Token } from './tokenizer.js';
+import { toNumber } from './number.js';
 
 /**
  * Parsed argument result
@@ -64,7 +65,14 @@ export function parseArguments(tokens: Token[], definitions: ArgumentDef[]): Par
       // Apply coercion
       let value: unknown = variadicValues;
       if (def.type === 'number') {
-        value = variadicValues.map((v) => Number.parseFloat(v));
+        value = variadicValues.map((v) => {
+          const num = toNumber(v);
+          if (Number.isNaN(num)) {
+            errors.push(`Argument ${def.name} expects a number, got "${v}"`);
+            return v;
+          }
+          return num;
+        });
       } else if (def.coerce) {
         value = variadicValues.map(def.coerce);
       }
@@ -79,7 +87,7 @@ export function parseArguments(tokens: Token[], definitions: ArgumentDef[]): Par
 
     // Apply type coercion
     if (def.type === 'number') {
-      const num = Number.parseFloat(value as string);
+      const num = toNumber(value as string);
       if (Number.isNaN(num)) {
         errors.push(`Argument ${def.name} expects a number, got "${value as string}"`);
         value = token.value;
@@ -114,7 +122,7 @@ export function parseArguments(tokens: Token[], definitions: ArgumentDef[]): Par
   for (let i = defIndex; i < definitions.length; i++) {
     const def = definitions[i]!;
 
-    if (def.required && !def.variadic) {
+    if (def.required) {
       if (def.default !== undefined) {
         values[def.name] = def.default;
       } else {

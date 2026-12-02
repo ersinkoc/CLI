@@ -1,5 +1,6 @@
 import type { OptionDef } from '../types.js';
 import { TokenType, type Token } from './tokenizer.js';
+import { toNumber } from './number.js';
 
 /**
  * Parsed option result
@@ -252,7 +253,7 @@ export function coerceOptionValue(value: string, def: OptionDef, errors: string[
   // Type coercion
   switch (def.type) {
     case 'number': {
-      const num = Number.parseFloat(value);
+      const num = toNumber(value);
       if (Number.isNaN(num)) {
         errors.push(`Option --${def.name} expects a number, got "${value}"`);
         return value;

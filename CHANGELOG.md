@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **Required variadic arguments accepted zero values.** A command with `.argument('<files...>')`
+  run without any file now fails with `Missing required argument: files` instead of running
+  the action with `args.files` undefined. `[files...]` stays optional, and a `default` still
+  satisfies a required variadic argument.
+- **Number options and arguments accepted trailing text.** `--port 3000abc`, `<width>` given
+  `12px` and `--port ''` were silently read as `3000`, `12` and an empty value; values of
+  `type: 'number'` must now be numeric as a whole (surrounding whitespace is ignored) and report
+  `expects a number` otherwise. Variadic number arguments (`<nums...>`) now report non-numeric
+  items instead of passing `NaN` to the action.
+- **A lone `-` was treated as an option.** The common stdin/stdout placeholder (`myapp cat -`,
+  `--out -`) is now a positional argument or option value; before, it was dropped (or reported
+  as `Unknown option: --` in strict mode) and `--out -` failed with `requires a value`.
+
 ## [3.3.0] - 2026-12-02
 
 ### Added
