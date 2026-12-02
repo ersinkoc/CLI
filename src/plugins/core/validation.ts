@@ -36,11 +36,14 @@ export function validationPlugin(): CLIPlugin {
             continue;
           }
 
-          // Custom validation
+          // Custom validation (per item for variadic arguments)
           if (arg.validate && value !== undefined) {
-            const result = arg.validate(value);
-            if (result !== true) {
-              errors.push(`Argument ${colors.yellow(arg.name)}: ${result}`);
+            const items = arg.variadic && Array.isArray(value) ? value : [value];
+            for (const item of items) {
+              const result = arg.validate(item);
+              if (result !== true) {
+                errors.push(`Argument ${colors.yellow(arg.name)}: ${result}`);
+              }
             }
           }
         }

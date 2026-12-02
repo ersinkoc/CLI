@@ -77,6 +77,13 @@ export function parseOptions(
       } else {
         values[def.name] = [value];
       }
+      return;
+    }
+    const existing = values[def.name];
+    if (def.type === 'object' && isPlainObject(existing) && isPlainObject(value)) {
+      // Repeated `key=value` options merge: `-D a=1 -D b=2` -> { a: '1', b: '2' }.
+      // Spread defines own properties, so a `__proto__` key stays a plain key.
+      values[def.name] = { ...existing, ...value };
     } else {
       // Repeated scalar options: the last occurrence wins
       values[def.name] = value;
@@ -209,7 +216,18 @@ export function parseOptions(
 
   // Apply defaults for options not provided
   for (const def of definitions) {
-    if (def.name.startsWith('no-')) continue; // Negation forms carry no default
+    if (def.name.startsWith('no-')) {
+      // `.option('--no-cache')` alone means `cache` defaults to true
+      // (Commander semantics); `--no-cache` sets it to false.
+      const base = def.name.slice(3);
+      if (
+        !Object.prototype.hasOwnProperty.call(values, base) &&
+        !definitions.some((d) => d.name === base)
+      ) {
+        values[base] = true;
+      }
+      continue;
+    }
     if (!(def.name in values) && def.default !== undefined) {
       values[def.name] = def.default;
     }
@@ -220,6 +238,9 @@ export function parseOptions(
 
   return { values, remaining, errors, unknown };
 }
+
+const isPlainObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
 
 /**
  * Coerce option value to specified type

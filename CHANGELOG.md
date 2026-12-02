@@ -21,6 +21,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A lone `-` was treated as an option.** The common stdin/stdout placeholder (`myapp cat -`,
   `--out -`) is now a positional argument or option value; before, it was dropped (or reported
   as `Unknown option: --` in strict mode) and `--out -` failed with `requires a value`.
+- **Prompts ignored pasted text and emoji.** `prompt.input()`, `password()`, `number()` and
+  `date()` only accepted input that arrived one UTF-16 unit at a time, so a paste, an emoji or
+  IME-composed text was dropped (and a paste ending in a line break never submitted). Any text
+  chunk is now inserted at the cursor, a line break in a paste submits, control characters are
+  stripped, and Backspace and the arrow keys move over whole characters (emoji, flags, letters
+  with combining accents). `autocomplete()` accepts pasted search text as well.
+- **A `validate` that threw left the prompt hanging.** The error escaped as an uncaught
+  exception from the stdin listener and the prompt promise never settled. A thrown error is now
+  shown like a returned message and the question is asked again.
+- **Variadic arguments skipped `validate` and `coerce` errors.** `validate` now runs for each
+  item of `<files...>` (also in `validationPlugin()`, which previously passed the whole array),
+  and a throwing `coerce` reports `Failed to coerce argument <name>: "<item>"` instead of
+  escaping from the parser. Items are coerced like single arguments (`type: 'boolean'` included).
+- **Repeated `type: 'object'` options kept only the last pair.** `-D a=1 -D b=2` now gives
+  `{ a: '1', b: '2' }` instead of `{ b: '2' }`; a repeated key takes the last value.
+- **`.option('--no-cache')` left `cache` undefined.** As in Commander, declaring only the
+  negated form makes `options.cache` default to `true`; `--no-cache` sets it to `false`. When
+  `--cache` is declared too, its own default applies.
 
 ## [3.3.0] - 2026-12-02
 

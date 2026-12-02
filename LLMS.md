@@ -280,6 +280,7 @@ Add a command option.
 - `-s, --short` - Boolean flag
 - `-p, --port <number>` - Option with value
 - `-f, --files <items...>` - Array option
+- `--no-color` - Negation flag: `options.color` is `true` unless `--no-color` is given (then `false`)
 
 ```typescript
 app

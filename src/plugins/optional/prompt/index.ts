@@ -67,6 +67,35 @@ function assertInteractive(message: string): void {
 }
 
 /**
+ * Split text into user-perceived characters (grapheme clusters), so an emoji,
+ * a flag or a letter with a combining accent is edited as one character.
+ */
+function graphemes(text: string): string[] {
+  if (typeof Intl !== 'undefined' && typeof Intl.Segmenter === 'function') {
+    return Array.from(
+      new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text),
+      (s) => s.segment
+    );
+  }
+  return Array.from(text); // code points: never splits a surrogate pair
+}
+
+/** Terminal columns of one grapheme: 2 for emoji and East Asian wide characters. */
+function graphemeWidth(grapheme: string): number {
+  return /\p{Extended_Pictographic}|\p{Regional_Indicator}|[\u1100-\u115F\u2E80-\uA4CF\uAC00-\uD7A3\uF900-\uFAFF\uFE30-\uFE4F\uFF00-\uFF60\uFFE0-\uFFE6\u{20000}-\u{3FFFD}]/u.test(
+    grapheme
+  )
+    ? 2
+    : 1;
+}
+
+/** Text with control characters (C0, DEL, C1) removed. */
+function printable(text: string): string {
+  // eslint-disable-next-line no-control-regex -- stripping control characters is the point
+  return text.replace(/[\u0000-\u001f\u007f-\u009f]/g, '');
+}
+
+/**
  * Read a line of input
  */
 async function readLine(options: {
@@ -77,7 +106,8 @@ async function readLine(options: {
   const stdin = process.stdin;
   const stdout = process.stdout;
 
-  let value = '';
+  // The value as grapheme clusters; the cursor is an index into it
+  let chars: string[] = [];
   let cursorPos = 0;
 
   stdin.setRawMode(true);
@@ -89,14 +119,57 @@ async function readLine(options: {
       // Clear line and write value
       stdout.write('\r\x1b[K');
       if (options.hidden) {
-        stdout.write('*'.repeat(value.length));
+        stdout.write('*'.repeat(chars.length));
       } else {
-        stdout.write(value);
+        stdout.write(chars.join(''));
       }
       // Position cursor
-      if (cursorPos < value.length) {
-        stdout.write(`\x1b[${value.length - cursorPos}D`);
+      if (cursorPos < chars.length) {
+        const after = chars.slice(cursorPos);
+        const columns = options.hidden
+          ? after.length
+          : after.reduce((sum, g) => sum + graphemeWidth(g), 0);
+        stdout.write(`\x1b[${columns}D`);
       }
+    };
+
+    // Insert typed, pasted or IME-composed text at the cursor. Re-segmenting
+    // lets a combining mark join the character before it.
+    const insert = (text: string) => {
+      const clean = printable(text);
+      if (!clean) return;
+      const before = graphemes(chars.slice(0, cursorPos).join('') + clean);
+      chars = [...before, ...graphemes(chars.slice(cursorPos).join(''))];
+      cursorPos = before.length;
+      render();
+    };
+
+    const submit = () => {
+      stdin.removeListener('data', onData);
+      stdin.setRawMode(false);
+      stdin.pause();
+      stdout.write('\n');
+
+      const finalValue = chars.join('') || options.default || '';
+
+      // Validate. A throwing validator is shown like a returned message.
+      if (options.validate) {
+        let result: boolean | string;
+        try {
+          result = options.validate(finalValue);
+        } catch (error) {
+          result = error instanceof Error ? error.message : String(error);
+        }
+        if (result !== true) {
+          stdout.write(
+            colors.red(typeof result === 'string' && result ? result : 'Invalid input') + '\n'
+          );
+          resolve(readLine(options));
+          return;
+        }
+      }
+
+      resolve(finalValue);
     };
 
     const onData = (data: string) => {
@@ -110,33 +183,16 @@ async function readLine(options: {
         return;
       }
 
-      if (data === '\r' || data === '\n') {
+      if (data === '\r' || data === '\n' || data === '\r\n') {
         // Enter
-        stdin.removeListener('data', onData);
-        stdin.setRawMode(false);
-        stdin.pause();
-        stdout.write('\n');
-
-        const finalValue = value || options.default || '';
-
-        // Validate
-        if (options.validate) {
-          const result = options.validate(finalValue);
-          if (result !== true) {
-            stdout.write(colors.red(typeof result === 'string' ? result : 'Invalid input') + '\n');
-            resolve(readLine(options));
-            return;
-          }
-        }
-
-        resolve(finalValue);
+        submit();
         return;
       }
 
       if (data === '\x7f' || data === '\b') {
-        // Backspace
+        // Backspace: remove the whole character before the cursor
         if (cursorPos > 0) {
-          value = value.slice(0, cursorPos - 1) + value.slice(cursorPos);
+          chars.splice(cursorPos - 1, 1);
           cursorPos--;
           render();
         }
@@ -147,16 +203,16 @@ async function readLine(options: {
         // Left arrow
         if (cursorPos > 0) {
           cursorPos--;
-          stdout.write('\x1b[D');
+          render();
         }
         return;
       }
 
       if (data === '\x1b[C') {
         // Right arrow
-        if (cursorPos < value.length) {
+        if (cursorPos < chars.length) {
           cursorPos++;
-          stdout.write('\x1b[C');
+          render();
         }
         return;
       }
@@ -170,7 +226,7 @@ async function readLine(options: {
 
       if (data === '\x1b[F' || data === '\x05') {
         // End or Ctrl+E
-        cursorPos = value.length;
+        cursorPos = chars.length;
         render();
         return;
       }
@@ -180,12 +236,15 @@ async function readLine(options: {
         return;
       }
 
-      // Regular character
-      if (data.length === 1 && data.charCodeAt(0) >= 32) {
-        value = value.slice(0, cursorPos) + data + value.slice(cursorPos);
-        cursorPos++;
-        render();
+      // Regular text: a key, a pasted chunk or composed input. A line break
+      // inside a pasted chunk submits the text before it.
+      const lineBreak = data.search(/[\r\n]/);
+      if (lineBreak === -1) {
+        insert(data);
+        return;
       }
+      insert(data.slice(0, lineBreak));
+      submit();
     };
 
     stdin.on('data', onData);
@@ -581,7 +640,7 @@ class PromptImpl implements PromptUtils {
         }
 
         if (data === '\x7f' || data === '\b') {
-          query = query.slice(0, -1);
+          query = graphemes(query).slice(0, -1).join('');
           filtered = getFiltered();
           selectedIndex = 0;
           render();
@@ -607,9 +666,10 @@ class PromptImpl implements PromptUtils {
           return;
         }
 
-        // Regular character
-        if (data.length === 1 && data.charCodeAt(0) >= 32) {
-          query += data;
+        // Regular text: a key, a pasted chunk or composed input
+        const text = data.startsWith('\x1b') ? '' : printable(data);
+        if (text) {
+          query += text;
           filtered = getFiltered();
           selectedIndex = 0;
           render();

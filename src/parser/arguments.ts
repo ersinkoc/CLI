@@ -54,65 +54,20 @@ export function parseArguments(tokens: Token[], definitions: ArgumentDef[]): Par
 
     // Check if this is a variadic argument
     if (def.variadic) {
-      const variadicValues: string[] = [];
-
-      // Consume all remaining tokens for this variadic argument
+      // Consume all remaining tokens; each value is coerced and validated
+      // like a single argument
+      const items: unknown[] = [];
       while (tokenIndex < argTokens.length) {
-        variadicValues.push(argTokens[tokenIndex]!.value);
+        items.push(parseArgumentValue(argTokens[tokenIndex]!.value, def, errors));
         tokenIndex++;
       }
 
-      // Apply coercion
-      let value: unknown = variadicValues;
-      if (def.type === 'number') {
-        value = variadicValues.map((v) => {
-          const num = toNumber(v);
-          if (Number.isNaN(num)) {
-            errors.push(`Argument ${def.name} expects a number, got "${v}"`);
-            return v;
-          }
-          return num;
-        });
-      } else if (def.coerce) {
-        value = variadicValues.map(def.coerce);
-      }
-
-      values[def.name] = value;
+      values[def.name] = items;
       defIndex++;
       break;
     }
 
-    // Parse single argument
-    let value: unknown = token.value;
-
-    // Apply type coercion
-    if (def.type === 'number') {
-      const num = toNumber(value as string);
-      if (Number.isNaN(num)) {
-        errors.push(`Argument ${def.name} expects a number, got "${value as string}"`);
-        value = token.value;
-      } else {
-        value = num;
-      }
-    } else if (def.type === 'boolean') {
-      value = value === 'true' || value === '1';
-    } else if (def.coerce) {
-      try {
-        value = def.coerce(value as string);
-      } catch {
-        errors.push(`Failed to coerce argument ${def.name}: "${value as string}"`);
-        value = token.value;
-      }
-    }
-
-    // Apply validation
-    if (def.validate) {
-      const result = def.validate(value);
-      if (result !== true) {
-        errors.push(`Argument ${def.name}: ${result}`);
-      }
-    }
-
+    const value = parseArgumentValue(token.value, def, errors);
     values[def.name] = value;
     tokenIndex++;
     defIndex++;
@@ -146,6 +101,44 @@ export function parseArguments(tokens: Token[], definitions: ArgumentDef[]): Par
   }
 
   return { values, remaining, errors };
+}
+
+/**
+ * Coerce and validate one positional value (a single argument, or one item of
+ * a variadic argument). Problems are pushed to `errors`; the raw string is kept
+ * when coercion fails.
+ */
+function parseArgumentValue(raw: string, def: ArgumentDef, errors: string[]): unknown {
+  let value: unknown = raw;
+
+  // Apply type coercion
+  if (def.type === 'number') {
+    const num = toNumber(raw);
+    if (Number.isNaN(num)) {
+      errors.push(`Argument ${def.name} expects a number, got "${raw}"`);
+    } else {
+      value = num;
+    }
+  } else if (def.type === 'boolean') {
+    value = raw === 'true' || raw === '1';
+  } else if (def.coerce) {
+    try {
+      value = def.coerce(raw);
+    } catch {
+      errors.push(`Failed to coerce argument ${def.name}: "${raw}"`);
+      value = raw;
+    }
+  }
+
+  // Apply validation
+  if (def.validate) {
+    const result = def.validate(value);
+    if (result !== true) {
+      errors.push(`Argument ${def.name}: ${result}`);
+    }
+  }
+
+  return value;
 }
 
 /**
