@@ -205,7 +205,7 @@ try {
 
 ## 🧪 Testing
 
-The suite has 905 tests. `npm run test:coverage` enforces at least 95% statement, branch, function and line coverage for the core (`src/`, without the optional plugins in `src/plugins/optional/`); it currently reports 99.6% statements and 97.8% branches.
+`npm run test:coverage` enforces at least 95% statement, branch, function and line coverage for the core (`src/`, without the optional plugins in `src/plugins/optional/`), and CI fails below it.
 
 ```bash
 npm test

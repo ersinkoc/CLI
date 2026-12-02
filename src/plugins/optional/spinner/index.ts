@@ -5,7 +5,7 @@ import type {
   Spinner,
   SpinnerUtils,
 } from '../../../types.js';
-import { colors } from '../../../utils/ansi.js';
+import { clearLine, colors } from '../../../utils/ansi.js';
 
 /**
  * Spinner frames
@@ -94,7 +94,7 @@ class SpinnerImpl implements Spinner {
 
     if (this.isTTY) {
       // Clear current line and show final message
-      process.stdout.write('\r');
+      process.stdout.write(`\r${clearLine}`);
       console.log(`${colorFn(symbol)} ${text}`);
     } else {
       console.log(`${symbol} ${text}`);
@@ -104,7 +104,8 @@ class SpinnerImpl implements Spinner {
   /** Render current frame */
   private render(): void {
     const frame = SPINNER_FRAMES[this.frameIndex];
-    process.stdout.write(`\r${frame} ${this._text}`);
+    // Clear the line first: a shorter text must not leave the old one's tail
+    process.stdout.write(`\r${clearLine}${frame} ${this._text}`);
   }
 }
 

@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **The spinner left the tail of its old text on screen in a terminal.** It redrew its line with
+  `\r` only, so a shorter final message or updated text kept the end of the longer one: the
+  README's `spinner.start('Deploying...')` then `spin.succeed('Deployed!')` ended as
+  `✔ Deployed!...`. Each redraw and the final message now clear the line first.
+
+### Documentation
+
+- **Every README example is tested.** `tests/readme/readme-examples.test.ts` runs each block
+  verbatim against the sources (output captured, `process.exit` mocked) and fails when a README
+  block changes without it.
+- **README test figures.** The Testing section quoted 905 tests and 99.6% / 97.8% coverage,
+  which went stale with every change; it now states the enforced coverage thresholds instead.
+
 ## [3.4.2] - 2026-12-02
 
 ### Added
