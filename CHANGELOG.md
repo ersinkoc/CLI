@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.3] - 2026-12-02
+
 ### Fixed
 
 - **The spinner left the tail of its old text on screen in a terminal.** It redrew its line with
