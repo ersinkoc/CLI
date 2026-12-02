@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.3.0] - 2026-12-02
+
 ### Added
 
 - `typesVersions` for TypeScript projects using `moduleResolution: "node"` (node10), which ignores `exports`: `@oxog/cli/plugins`, `@oxog/cli/config` and `@oxog/cli/decorator` now resolve to their type declarations there.
