@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`CLIKernel.unregister()` left the plugin's event listeners behind.** Handlers a plugin added
+  with `kernel.on()` in `install` kept firing after `unregister()`, and a plugin whose `install`
+  threw left the listeners it had added before throwing. The kernel now removes them in both
+  cases.
+- **`prompt.editor()` left its temp file behind when the editor failed.** The file in the temp
+  directory was only removed after a successful edit; an editor exiting non-zero or one that could
+  not be started left it there. It is now removed on every outcome.
+
 ## [3.4.3] - 2026-12-02
 
 ### Fixed

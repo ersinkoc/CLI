@@ -17,6 +17,10 @@ export class CLIKernelImpl<
   TContext extends CLIContext = CLIContext,
 > implements CLIKernel<TContext> {
   private plugins = new Map<string, CLIPlugin<TContext>>();
+  /** Listeners each plugin added during `install`, removed again on `unregister` */
+  private pluginListeners = new Map<string, Unsubscribe[]>();
+  /** Collects the listeners of the plugin whose `install` is running */
+  private installing: Unsubscribe[] | undefined;
   /**
    * @oxog/emitter instance for typed event handling
    * Configured with 'throw' error handling to propagate errors to callers
@@ -59,14 +63,22 @@ export class CLIKernelImpl<
     }
 
     // Install plugin (sets up event listeners)
+    const listeners: Unsubscribe[] = [];
+    const outer = this.installing;
+    this.installing = listeners;
     try {
       plugin.install(this);
       this.plugins.set(plugin.name, plugin);
+      this.pluginListeners.set(plugin.name, listeners);
     } catch (error) {
+      // A failed install must not leave its listeners behind
+      for (const off of listeners) off();
       if (plugin.onError) {
         plugin.onError(error as Error);
       }
       throw error;
+    } finally {
+      this.installing = outer;
     }
   }
 
@@ -98,6 +110,8 @@ export class CLIKernelImpl<
       }
     }
 
+    for (const off of this.pluginListeners.get(name) ?? []) off();
+    this.pluginListeners.delete(name);
     this.plugins.delete(name);
   }
 
@@ -167,7 +181,9 @@ export class CLIKernelImpl<
    * ```
    */
   on(event: string, handler: (data: unknown) => void | Promise<void>): Unsubscribe {
-    return this.emitter.on(event, handler);
+    const off = this.emitter.on(event, handler);
+    this.installing?.push(off);
+    return off;
   }
 
   /**
@@ -298,6 +314,7 @@ export class CLIKernelImpl<
    */
   reset(): void {
     this.plugins.clear();
+    this.pluginListeners.clear();
     this.emitter.clear();
     this.context = Object.create(null) as TContext;
     this.initialized = false;

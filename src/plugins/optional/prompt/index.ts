@@ -727,7 +727,7 @@ class PromptImpl implements PromptUtils {
    */
   async editor(options: PromptEditorOptions): Promise<string> {
     const { spawn } = await import('child_process');
-    const { writeFileSync, readFileSync, unlinkSync } = await import('fs');
+    const { writeFileSync, readFileSync, unlinkSync, rmSync } = await import('fs');
     const { tmpdir } = await import('os');
     // eslint-disable-next-line @typescript-eslint/unbound-method -- path.join does not use `this`
     const { join } = await import('path');
@@ -750,6 +750,7 @@ class PromptImpl implements PromptUtils {
 
       child.on('exit', (code) => {
         if (code !== 0) {
+          rmSync(tmpFile, { force: true });
           reject(new Error(`Editor exited with code ${code}`));
           return;
         }
@@ -763,7 +764,11 @@ class PromptImpl implements PromptUtils {
         }
       });
 
-      child.on('error', reject);
+      child.on('error', (error) => {
+        // The editor never ran (e.g. not installed): remove the temp file too
+        rmSync(tmpFile, { force: true });
+        reject(error);
+      });
     });
   }
 
