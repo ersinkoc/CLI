@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.4] - 2026-12-03
+
 ### Fixed
 
 - **`CLIKernel.unregister()` left the plugin's event listeners behind.** Handlers a plugin added
