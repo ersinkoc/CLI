@@ -313,6 +313,25 @@ describe('CLIKernel', () => {
     expect(errorHandled).toBe(true);
   });
 
+  it('should report an async onDestroy rejection to onError', async () => {
+    const testError = new Error('Async destroy failed');
+    let rejectDestroy!: (error: Error) => void;
+    const errors: Error[] = [];
+    kernel.register({
+      name: 'test',
+      version: '1.0.0',
+      install: () => {},
+      onDestroy: () => new Promise<void>((_, reject) => (rejectDestroy = reject)),
+      onError: (error) => void errors.push(error),
+    });
+
+    kernel.unregister('test');
+    expect(kernel.has('test')).toBe(false);
+    rejectDestroy(testError);
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(errors).toEqual([testError]);
+  });
+
   it('should handle onDestroy error without onError callback', () => {
     const plugin: CLIPlugin<TestContext> = {
       name: 'test',

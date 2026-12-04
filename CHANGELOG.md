@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **An async `onDestroy` that rejected crashed the process on `CLIKernel.unregister()`.**
+  `unregister()` only reported synchronous throws to the plugin's `onError`; a rejected
+  promise from an async `onDestroy` escaped as an unhandled rejection, which terminates Node.
+  The rejection is now passed to `onError` like a synchronous throw.
+- **A rejecting async `'error'` listener on `Emitter` crashed the process.** With the default
+  `errorHandling: 'emit'`, a handler error is passed to the `'error'` listeners; a listener that
+  throws is logged as "Error in error handler", but an async listener whose promise rejected
+  escaped as an unhandled rejection. It is now logged the same way.
+
 ## [3.4.5] - 2026-12-04
 
 ### Fixed

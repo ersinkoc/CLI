@@ -101,8 +101,13 @@ export class CLIKernelImpl<
     // Call onDestroy if present
     if (plugin.onDestroy) {
       try {
-        // Not awaited: unregister() is synchronous (only synchronous throws are reported)
-        void plugin.onDestroy();
+        // Not awaited: unregister() is synchronous. An async onDestroy that
+        // rejects is reported to onError like a synchronous throw, instead of
+        // escaping as an unhandled rejection.
+        const result = plugin.onDestroy();
+        if (result instanceof Promise) {
+          result.catch((error: unknown) => plugin.onError?.(error as Error));
+        }
       } catch (error) {
         if (plugin.onError) {
           plugin.onError(error as Error);

@@ -605,7 +605,13 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
               if (entry.once) {
                 this.removeEntry('error', entry);
               }
-              entry.handler(error);
+              const result = entry.handler(error);
+              // An async error listener that rejects is logged like one that throws
+              if (result instanceof Promise) {
+                result.catch((nested: unknown) =>
+                  this.options.logger.error('[Emitter] Error in error handler:', nested)
+                );
+              }
             }
           } catch (nested) {
             this.options.logger.error('[Emitter] Error in error handler:', nested);

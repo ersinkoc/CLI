@@ -422,6 +422,22 @@ describe('Emitter', () => {
       expect(logger.errors.join(' ')).toContain('Error in error handler');
     });
 
+    it('rejecting async error handler should be logged, not left unhandled', async () => {
+      const logger = makeLogger();
+      const emitter = new Emitter<TestEvents>({ logger });
+      emitter.on('message', () => {
+        throw new Error('original');
+      });
+      emitter.on('error', async () => {
+        throw new Error('async-crash-in-error-handler');
+      });
+      emitter.emit('message', 'x');
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(logger.errors.join(' ')).toContain(
+        'Error in error handler: Error: async-crash-in-error-handler'
+      );
+    });
+
     it('onError callback should take precedence over strategies', () => {
       const seen: Array<[string, string]> = [];
       const emitter = new Emitter<TestEvents>({
