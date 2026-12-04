@@ -33,6 +33,18 @@ import {
   formatRow,
 } from './command/help-text.js';
 
+/**
+ * `opts` without its `undefined` values: an option setting forwarded unset must
+ * not erase the name, alias or type that the flags string declared.
+ */
+function definedSettings(opts: Partial<OptionDef> | undefined): Partial<OptionDef> {
+  const result: Record<string, unknown> = {};
+  for (const [key, value] of Object.entries(opts ?? {})) {
+    if (value !== undefined) result[key] = value;
+  }
+  return result;
+}
+
 /** Signals handled while a command runs (see `CLIOptions.handleSignals`) */
 type InterruptSignal = 'SIGINT' | 'SIGTERM';
 
@@ -180,7 +192,7 @@ export class CLIImplementation implements CLI {
 
   option(flags: string, desc?: string, opts?: Partial<OptionDef>): this {
     const { name, alias, type } = this.parseOptionFlagsInternal(flags);
-    const def: OptionDef = { name, alias, type, description: desc, ...opts };
+    const def: OptionDef = { name, alias, type, description: desc, ...definedSettings(opts) };
     this.options.push(def);
     return this;
   }
@@ -711,7 +723,7 @@ class CommandBuilderImpl implements CommandBuilder {
 
   option(flags: string, description?: string, options?: Partial<OptionDef>): this {
     const { name, alias, type } = this.cli.parseOptionFlagsInternal(flags);
-    this._command.addOption({ name, alias, type, description, ...options });
+    this._command.addOption({ name, alias, type, description, ...definedSettings(options) });
     return this;
   }
 

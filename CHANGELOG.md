@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **`option()` settings passed as `undefined` erased what the flags declared.** `option(flags,
+  description, settings)` on the CLI and on a command spread `settings` over the name, alias and
+  type parsed from `flags`, so a setting forwarded unset (e.g. `{ alias: spec.alias, type:
+  spec.type, default: 3000 }`) removed them: `-p 8080` was no longer recognised and a
+  `<number>` value arrived as the string `"8080"`. Settings whose value is `undefined` are now
+  ignored; defined settings still override the flags.
+
 ## [3.4.4] - 2026-12-03
 
 ### Fixed
