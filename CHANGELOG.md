@@ -7,6 +7,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Fixed
+
+- **A failing `'error'` listener replaced the error being handled.** When a plugin's
+  `kernel.on('error', ...)` listener threw, the original error never reached `errorHandler`,
+  `exitOnError` did not exit with its code, the remaining `'error'` listeners were skipped, and a
+  `run()` that was not awaited stayed silent. The listener's error is now logged with
+  `console.error` (prefix `[@oxog/cli]`) and the original error is handled as usual.
+- **Plugin `onDestroy` failures were silently dropped, and a throwing `onError` aborted
+  `unregister()`.** Without an `onError`, an `onDestroy` error (on `CLIKernel.unregister()` or
+  during Ctrl+C / SIGTERM teardown) and a failing `command:after` listener during teardown vanished;
+  an `onError` that threw left the plugin registered with its listeners subscribed. These errors
+  are now logged with `console.error` (prefix `[@oxog/cli]`) and cleanup always completes.
+- **`Emitter`: a throwing `'error'` listener stopped the remaining `'error'` listeners**, and with
+  `errorHandling: 'throw'` or an `onError` that throws, the rejection of an async handler started
+  by `emit()` escaped as an unhandled rejection. Every `'error'` listener now runs, and such
+  background errors are logged through the emitter's logger.
+
 ## [3.4.6] - 2026-12-04
 
 ### Fixed

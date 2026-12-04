@@ -176,6 +176,13 @@ const auditPlugin: CLIPlugin = {
 const app = cli('myapp').use(auditPlugin);
 ```
 
+Errors thrown by your callbacks: a failing action, middleware, `onInit` or `command:before` / `command:after` listener
+goes to the `error` event, then to `errorHandler` (for a `CLIError`) or is printed, and the process exits (with
+`exitOnError: false`, `run()` / `runAsync()` rejects with it instead). An `error` listener that fails is logged with
+`console.error` (prefix `[@oxog/cli]`) without stopping the other listeners. An `onDestroy` that fails during
+`unregister()` or Ctrl+C teardown goes to the plugin's `onError`, or to `console.error` when it has none (or when
+`onError` itself fails); cleanup and the remaining plugins still run.
+
 ## 🛠️ Library Mode
 
 When using @oxog/cli as a library (e.g., inside Electron or a server), you can disable automatic `process.exit()`:

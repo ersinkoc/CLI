@@ -11,7 +11,7 @@ import type {
 } from './types.js';
 import type { Token } from './parser/tokenizer.js';
 import { Command } from './command/command.js';
-import { CLIKernelImpl } from './kernel.js';
+import { CLIKernelImpl, reportPluginError } from './kernel.js';
 import { tokenize, TokenType } from './parser/tokenizer.js';
 import { parseArguments, parseArgumentDef } from './parser/arguments.js';
 import { parseOptions } from './parser/options.js';
@@ -485,8 +485,9 @@ export class CLIImplementation implements CLI {
       teardown = (async () => {
         try {
           await emitAfter(signal);
-        } catch {
+        } catch (error) {
           // Teardown continues: the process is exiting anyway
+          console.error('[@oxog/cli] command:after failed during signal teardown:', error);
         }
         await this.destroyPlugins();
         process.exit(code);
@@ -510,11 +511,8 @@ export class CLIImplementation implements CLI {
       try {
         await plugin.onDestroy?.();
       } catch (error) {
-        try {
-          plugin.onError?.(error as Error);
-        } catch {
-          // A failing error hook must not stop the remaining teardown
-        }
+        // Reported without stopping the remaining teardown
+        reportPluginError(plugin, error);
       }
     }
   }

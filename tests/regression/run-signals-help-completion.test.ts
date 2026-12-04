@@ -97,6 +97,56 @@ describe('SIGINT / SIGTERM while a command runs', () => {
     expect(process.listenerCount(signal)).toBe(listeners);
   });
 
+  it('reports command:after and onDestroy failures during teardown and still exits', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const exited = deferred<number>();
+    vi.spyOn(process, 'exit').mockImplementation(((c: number) => exited.resolve(c)) as never);
+    const destroyed: string[] = [];
+    const started = deferred();
+    const release = deferred();
+    const app = cli({ name: 't' })
+      .use({
+        name: 'first',
+        version: '1.0.0',
+        install() {},
+        onDestroy() {
+          destroyed.push('first');
+        },
+      })
+      .use({
+        name: 'broken',
+        version: '1.0.0',
+        install(kernel) {
+          kernel.on('command:after', () => {
+            throw new Error('after failed');
+          });
+        },
+        onDestroy() {
+          throw new Error('destroy failed');
+        },
+      });
+    app.command('wait').action(async () => {
+      started.resolve();
+      await release.promise;
+    });
+    const run = app.runAsync(['wait']);
+    await started.promise;
+    process.emit('SIGINT', 'SIGINT');
+    expect(await exited.promise).toBe(130);
+    release.resolve();
+    await run;
+
+    expect(destroyed).toEqual(['first']);
+    expect(consoleError).toHaveBeenCalledWith(
+      '[@oxog/cli] command:after failed during signal teardown:',
+      expect.objectContaining({ message: 'after failed' })
+    );
+    expect(consoleError).toHaveBeenCalledWith(
+      '[@oxog/cli] Plugin "broken" failed:',
+      expect.objectContaining({ message: 'destroy failed' })
+    );
+  });
+
   it('installs no listeners with handleSignals: false', async () => {
     const started = deferred();
     const release = deferred();

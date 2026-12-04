@@ -438,6 +438,57 @@ describe('Emitter', () => {
       );
     });
 
+    it('a throwing error handler should not stop the remaining error handlers', () => {
+      const logger = makeLogger();
+      const emitter = new Emitter<TestEvents>({ logger });
+      const seen: string[] = [];
+      emitter.on('message', () => {
+        throw new Error('original');
+      });
+      emitter.on('error', () => {
+        throw new Error('crash-in-first-error-handler');
+      });
+      emitter.on('error', (error) => void seen.push(error.message));
+      emitter.emit('message', 'x');
+      expect(seen).toEqual(['original']);
+      expect(logger.errors.join(' ')).toContain(
+        'Error in error handler: Error: crash-in-first-error-handler'
+      );
+    });
+
+    it('errors rethrown for a background async handler should be logged, not left unhandled', async () => {
+      const unhandled: unknown[] = [];
+      const probe = (reason: unknown) => unhandled.push(reason);
+      process.on('unhandledRejection', probe);
+      try {
+        const logger = makeLogger();
+        const viaThrow = new Emitter<TestEvents>({ logger, errorHandling: 'throw' });
+        viaThrow.on('message', async () => {
+          throw new Error('async-original');
+        });
+        const viaOnError = new Emitter<TestEvents>({
+          logger,
+          onError: () => {
+            throw new Error('crash-in-onError');
+          },
+        });
+        viaOnError.on('message', async () => {
+          throw new Error('async-original-2');
+        });
+        viaThrow.emit('message', 'x');
+        viaOnError.emit('message', 'x');
+        await new Promise((resolve) => setImmediate(resolve));
+        await new Promise((resolve) => setImmediate(resolve));
+        expect(unhandled).toEqual([]);
+        expect(logger.errors.join(' ')).toContain('Unhandled error: Error: async-original');
+        expect(logger.errors.join(' ')).toContain(
+          'Error in error handler: Error: crash-in-onError'
+        );
+      } finally {
+        process.off('unhandledRejection', probe);
+      }
+    });
+
     it('onError callback should take precedence over strategies', () => {
       const seen: Array<[string, string]> = [];
       const emitter = new Emitter<TestEvents>({

@@ -2,7 +2,7 @@
  * CLI Kernel tests
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { CLIKernelImpl } from '../../src/kernel.js';
 import type { CLIPlugin, CLIContext } from '../../src/types.js';
 
@@ -342,10 +342,62 @@ describe('CLIKernel', () => {
       },
     };
 
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     kernel.register(plugin);
-    // Should not throw, error is silently caught
+    // Should not throw; without onError the error is logged
     expect(() => kernel.unregister('test')).not.toThrow();
     expect(kernel.has('test')).toBe(false);
+    expect(consoleError).toHaveBeenCalledWith(
+      '[@oxog/cli] Plugin "test" failed:',
+      expect.objectContaining({ message: 'Destroy failed' })
+    );
+    consoleError.mockRestore();
+  });
+
+  it('should finish unregister when onError throws on an onDestroy failure', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const listener = vi.fn();
+    kernel.register({
+      name: 'test',
+      version: '1.0.0',
+      install: (k) => {
+        k.on('evt', listener);
+      },
+      onDestroy: () => {
+        throw new Error('Destroy failed');
+      },
+      onError: () => {
+        throw new Error('onError failed');
+      },
+    });
+
+    expect(() => kernel.unregister('test')).not.toThrow();
+    expect(kernel.has('test')).toBe(false);
+    await kernel.emit('evt', null);
+    expect(listener).not.toHaveBeenCalled();
+    expect(consoleError).toHaveBeenCalledWith(
+      '[@oxog/cli] onError of plugin "test" failed:',
+      expect.objectContaining({ message: 'onError failed' })
+    );
+    consoleError.mockRestore();
+  });
+
+  it("should log a failing 'error' listener and still run the others", async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const seen: unknown[] = [];
+    const original = new Error('original');
+    kernel.on('error', () => {
+      throw new Error('reporter failed');
+    });
+    kernel.on('error', (error) => void seen.push(error));
+
+    await expect(kernel.emit('error', original)).resolves.toBeUndefined();
+    expect(seen).toEqual([original]);
+    expect(consoleError).toHaveBeenCalledWith(
+      "[@oxog/cli] An 'error' listener failed:",
+      expect.objectContaining({ message: 'reporter failed' })
+    );
+    consoleError.mockRestore();
   });
 
   it('should remove event listeners with off method', async () => {

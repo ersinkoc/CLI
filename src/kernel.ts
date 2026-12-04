@@ -22,11 +22,16 @@ export class CLIKernelImpl<
   /** Collects the listeners of the plugin whose `install` is running */
   private installing: Unsubscribe[] | undefined;
   /**
-   * @oxog/emitter instance for typed event handling
-   * Configured with 'throw' error handling to propagate errors to callers
+   * @oxog/emitter instance for typed event handling.
+   * Listener errors propagate to the `emit()` caller, except those of the
+   * `error` event: a failing error reporter is logged, the remaining `error`
+   * listeners still run and the original error is still handled.
    */
   private emitter = new Emitter<Record<string, unknown>>({
-    errorHandling: 'throw',
+    onError: (error, eventName) => {
+      if (eventName !== 'error') throw error;
+      console.error("[@oxog/cli] An 'error' listener failed:", error);
+    },
   });
   /**
    * Shared context object.
@@ -98,20 +103,19 @@ export class CLIKernelImpl<
       return;
     }
 
-    // Call onDestroy if present
+    // Call onDestroy if present. A failure is reported (see reportPluginError)
+    // and does not stop the cleanup below.
     if (plugin.onDestroy) {
       try {
         // Not awaited: unregister() is synchronous. An async onDestroy that
-        // rejects is reported to onError like a synchronous throw, instead of
-        // escaping as an unhandled rejection.
+        // rejects is reported like a synchronous throw, instead of escaping as
+        // an unhandled rejection.
         const result = plugin.onDestroy();
         if (result instanceof Promise) {
-          result.catch((error: unknown) => plugin.onError?.(error as Error));
+          result.catch((error: unknown) => reportPluginError(plugin, error));
         }
       } catch (error) {
-        if (plugin.onError) {
-          plugin.onError(error as Error);
-        }
+        reportPluginError(plugin, error);
       }
     }
 
@@ -323,5 +327,30 @@ export class CLIKernelImpl<
     this.emitter.clear();
     this.context = Object.create(null) as TContext;
     this.initialized = false;
+  }
+}
+
+/**
+ * Report an error from a plugin hook nobody awaits (`onDestroy` on unregister
+ * or signal teardown) to the plugin's `onError`; without one, or when
+ * `onError` itself fails, it is logged with `console.error`.
+ * @internal
+ */
+export function reportPluginError(
+  plugin: { name: string; onError?: (error: Error) => void },
+  error: unknown
+): void {
+  const err = error instanceof Error ? error : new Error(String(error));
+  if (!plugin.onError) {
+    console.error(`[@oxog/cli] Plugin "${plugin.name}" failed:`, err);
+    return;
+  }
+  const logNested = (nested: unknown): void =>
+    console.error(`[@oxog/cli] onError of plugin "${plugin.name}" failed:`, nested);
+  try {
+    const result: unknown = plugin.onError(err);
+    if (result instanceof Promise) result.catch(logNested);
+  } catch (nested) {
+    logNested(nested);
   }
 }

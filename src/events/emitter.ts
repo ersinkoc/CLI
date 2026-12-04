@@ -349,7 +349,7 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
         const result = entry.handler(...args);
         // Async handlers launched in background on sync emit
         if (result instanceof Promise) {
-          result.catch((error) => this.handleEmitError(asError(error), String(event)));
+          result.catch((error) => this.handleBackgroundError(asError(error), String(event)));
         }
       } catch (error) {
         this.handleEmitError(asError(error), String(event));
@@ -578,6 +578,22 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
   }
 
   /**
+   * Handle the rejection of an async handler started by a sync `emit()`.
+   * Nobody awaits it, so an error the strategy rethrows (`'throw'`, or an
+   * `onError` that throws) is logged instead of becoming an unhandled rejection.
+   */
+  private handleBackgroundError(error: Error, eventName: string): void {
+    try {
+      this.handleEmitError(error, eventName);
+    } catch (escaped) {
+      this.options.logger.error(
+        escaped === error ? '[Emitter] Unhandled error:' : '[Emitter] Error in error handler:',
+        escaped
+      );
+    }
+  }
+
+  /**
    * Handle errors during emission.
    */
   private handleEmitError(error: Error, eventName: string): void {
@@ -600,11 +616,12 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
         }
         const errorListeners = this.store.get('error');
         if (errorListeners && errorListeners.length > 0) {
-          try {
-            for (const entry of [...errorListeners]) {
-              if (entry.once) {
-                this.removeEntry('error', entry);
-              }
+          for (const entry of [...errorListeners]) {
+            if (entry.once) {
+              this.removeEntry('error', entry);
+            }
+            // A failing error listener is logged and does not stop the others
+            try {
               const result = entry.handler(error);
               // An async error listener that rejects is logged like one that throws
               if (result instanceof Promise) {
@@ -612,9 +629,9 @@ export class Emitter<TEvents extends EventMap = EventMap> implements EmitterInst
                   this.options.logger.error('[Emitter] Error in error handler:', nested)
                 );
               }
+            } catch (nested) {
+              this.options.logger.error('[Emitter] Error in error handler:', nested);
             }
-          } catch (nested) {
-            this.options.logger.error('[Emitter] Error in error handler:', nested);
           }
         } else {
           this.options.logger.error('[Emitter] Unhandled error:', error);
