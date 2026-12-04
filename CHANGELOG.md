@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.4.5] - 2026-12-04
+
 ### Fixed
 
 - **`option()` settings passed as `undefined` erased what the flags declared.** `option(flags,
